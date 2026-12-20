@@ -93,7 +93,7 @@ const COLLAR = { thick: 0.07, edge: 0.018 };  // how far the wavy layer stands p
 
 const PUCK = { r: 1.9, h: 0.5, chamfer: 0.07, round: 0.02 };
 const TRUNK = { r: 0.46, top: 1.2 };
-const STAR = { outer: 0.31, inner: 0.2, thick: 0.1, gap: 0.14 };  // gap: space between the tip and the star
+const STAR = { outer: 0.31, inner: 0.2, thick: 0.1, gap: 0.04 };  // gap: space between the tip and the star
 
 const COLORS = {
   sheen: 0x3d8e8c,     // soft velvety glow along rims and curves
@@ -482,7 +482,7 @@ tree.add(star);
 // Fit to the screen and draw
 // ======================================================================
 // Space around the tree, in world units (perspective needs a little more: the front of the base looms closer)
-const VIEW = CAMERA_MODE === "parallel" ? { halfH: 4.6, halfW: 3.1 } : { halfH: 4.95, halfW: 3.3 };
+const VIEW = CAMERA_MODE === "parallel" ? { halfH: 5.3, halfW: 3.6 } : { halfH: 4.95, halfW: 3.3 };
 
 function render() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
