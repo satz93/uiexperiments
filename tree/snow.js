@@ -14,6 +14,9 @@
       groundMax: 28,          // max height of the ground pile
       ledgeMax: 8,            // max snow depth on a ledge (unless the ledge sets its own)
       slump: 1.2,             // neighbours steeper than this even out
+      blurShare: 0.1,         // share of flakes drawn soft and out of focus, close to the viewer
+      blurOpacity: 0.5,       // their opacity
+      blurSpread: 2.2,        // how far their soft edge reaches, in flake radii
     };
 
     const canvas = document.getElementById("snow");
@@ -38,6 +41,7 @@
         wind: rand(CONFIG.wind),
         phase: Math.random() * Math.PI * 2,
         depth: Math.random(),  // how far from the viewer: decides which surfaces it can land on
+        blur: Math.random() < CONFIG.blurShare,  // out of focus: passes in front of everything
       };
     }
 
@@ -168,7 +172,8 @@
         f.x += (f.wind + Math.sin(f.phase) * CONFIG.sway + tilt * CONFIG.tiltPush * (0.6 + f.speed * 0.4)) * dt;
         if (f.x < -10) f.x = W + 10;
         else if (f.x > W + 10) f.x = -10;
-        if (f.y > -f.r && tryLand(f, prevX, prevY)) flakes[k] = makeFlake(false);
+        if (f.blur) { if (f.y - f.r * CONFIG.blurSpread > H) flakes[k] = makeFlake(false); }
+        else if (f.y > -f.r && tryLand(f, prevX, prevY)) flakes[k] = makeFlake(false);
       }
       tilt += (tiltTarget - tilt) * CONFIG.tiltEase * dt;
       canvas.dataset.tilt = tilt.toFixed(2); // handy for debugging
@@ -207,9 +212,10 @@
       ctx.clearRect(0, 0, W, H);
       ctx.fillStyle = CONFIG.color;
 
-      // All falling flakes in one path, one fill
+      // Sharp falling flakes in one path, one fill
       const p = new Path2D();
       for (const f of flakes) {
+        if (f.blur) continue;
         p.moveTo(f.x + f.r, f.y);
         p.arc(f.x, f.y, f.r, 0, Math.PI * 2);
       }
@@ -226,6 +232,21 @@
 
       drawPile(ground, 0, W, H);
       for (const l of ledges.values()) drawPile(l.cols, l.left, l.width, l.base.map((y) => y + 0.5));
+
+      // Out-of-focus flakes, in front of everything: a soft round glow at half opacity
+      for (const f of flakes) {
+        if (!f.blur) continue;
+        const R = f.r * CONFIG.blurSpread;
+        const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, R);
+        g.addColorStop(0, `rgba(255, 255, 255, ${CONFIG.blurOpacity})`);
+        g.addColorStop(0.35, `rgba(255, 255, 255, ${CONFIG.blurOpacity * 0.8})`);
+        g.addColorStop(1, "rgba(255, 255, 255, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, R, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = CONFIG.color;
     }
 
     let last = performance.now(), raf = 0;
