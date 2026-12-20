@@ -68,30 +68,30 @@ const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
 // ======================================================================
 // Lighting
 // ======================================================================
-// Key: warm, from the top-left-front, casting the soft shadows
-const key = new THREE.DirectionalLight(0xffe6c8, 3.0);
-key.position.set(-4.5, 12, 7);
+// Key: warm white, from the top-left-front, casting the soft shadows
+const key = new THREE.DirectionalLight(0xfff2de, 2.8);
+key.position.set(-5, 8, 6);
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
-Object.assign(key.shadow.camera, { left: -4, right: 8, top: 8.2, bottom: -2.5, near: 1, far: 40 }); // wide enough for the floor shadow
+Object.assign(key.shadow.camera, { left: -4, right: 12, top: 8.2, bottom: -2.5, near: 1, far: 40 }); // wide enough for the floor shadow
 key.shadow.bias = -0.0004;
 key.shadow.normalBias = 0.006;
-key.shadow.radius = 6;
+key.shadow.radius = 4;
 key.shadow.blurSamples = 16;
 scene.add(key);
 
-// Fill: soft, from the bottom-right, lifts the dark crevices under each tier
-const fill = new THREE.DirectionalLight(0xffcfc4, 0.7);
-fill.position.set(5, -1.5, 6);
+// Fill: cool and soft, from the right, lifts the shadows on the right side without flattening
+const fill = new THREE.DirectionalLight(0xe8f4f4, 0.8);
+fill.position.set(6, 2, 4);
 scene.add(fill);
 
-// Rim: from behind and above, a gentle halo that separates the tree from the red backdrop
-const rim = new THREE.DirectionalLight(0xffe2d2, 1.8);
-rim.position.set(2.5, 8, -9);
+// Rim: warm peach, from behind and above, separates the tree from the red backdrop
+const rim = new THREE.DirectionalLight(0xffd4c4, 1.5);
+rim.position.set(2, 6, -6);
 scene.add(rim);
 
-// Warm ambient so nothing goes muddy
-scene.add(new THREE.AmbientLight(0xffe2d6, 0.6));
+// Ambient: white from above, dark red from the floor/backdrop below
+scene.add(new THREE.HemisphereLight(0xffffff, 0x3b0a0d, 0.4));
 
 // Floor that only shows the shadow
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({ opacity: 0.2 }));
