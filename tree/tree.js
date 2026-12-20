@@ -504,8 +504,8 @@ function render() {
 }
 
 // Tell snow.js where snow can settle, as lines in screen pixels (see snow.js):
-// the pedestal's top either side of the trunk, the tree's outline (slopes, and the
-// notches where one tier meets the next) and the top of each wavy layer.
+// the pedestal's top either side of the trunk and the tree's outline (slopes, and the
+// notches where one tier meets the next). Nothing settles on the wavy layers.
 // chance: share of the flakes over it that land there (the rest fall past in front).
 function publishSnowLedges(w, h) {
   const toScreen = (x, y, z = 0) => {
@@ -546,18 +546,6 @@ function publishSnowLedges(w, h) {
     piece.push(outline[k]);
   }
   pushPiece();
-
-  // Wavy layers: along the front of each lip
-  TIERS.forEach((t, i) => {
-    const pts = [];
-    for (let k = 0; k <= 160; k++) {
-      const th = Math.PI - (Math.PI * k) / 160;              // left edge to right edge, across the front
-      const yl = t.lipY(th) + COLLAR.edge;
-      const r = slopeR(t, yl) + COLLAR.thick;
-      pts.push(toScreen(r * Math.cos(th), yl, r * Math.sin(th)));
-    }
-    ledges.push({ id: "layer" + i, pts, chance: 0.35, max: 6 });
-  });
 
   window.snowLedges = ledges;
 }

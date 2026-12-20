@@ -92,7 +92,7 @@
     // Ledges come from the 3D scene. tree.js projects them onto the screen and
     // publishes window.snowLedges = [{ id, pts: [[x, y], ...], chance, max }]:
     // each is a line (left to right) that snow can rest on: the pedestal top, the
-    // tree's outline, the wavy layers. chance = share of flakes that hit it (the rest
+    // tree's outline. chance = share of flakes that hit it (the rest
     // fall past in front); max = deepest the snow gets there, in px.
     function readLedges() {
       for (const s of window.snowLedges || []) {
