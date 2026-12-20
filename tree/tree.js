@@ -62,7 +62,7 @@ function buildStudio() {
 // ======================================================================
 // Settings (geometry)
 // ======================================================================
-const CAMERA_TILT_DEG = 3;   // 0 = perfectly level front view; a few degrees shows the floor shadow
+const CAMERA_TILT_DEG = 0;   // 0 = perfectly level front view; a few degrees shows the floor shadow
 const CAMERA_MODE = "parallel";     // "perspective" (slight 3D depth) or "parallel" (flat, orthographic)
 const CAMERA_FOV = 28;              // perspective only: narrow, like a long studio lens
 
@@ -477,7 +477,7 @@ tree.add(star);
 // Fit to the screen and draw
 // ======================================================================
 // Space around the tree, in world units (perspective needs a little more: the front of the base looms closer)
-const VIEW = CAMERA_MODE === "parallel" ? { halfH: 3.95, halfW: 2.65 } : { halfH: 4.3, halfW: 2.85 };
+const VIEW = CAMERA_MODE === "parallel" ? { halfH: 4.6, halfW: 3.1 } : { halfH: 4.95, halfW: 3.3 };
 
 function render() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
