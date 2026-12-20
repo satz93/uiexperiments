@@ -1,6 +1,7 @@
-// A 3D Christmas tree in the style of a soft studio product render:
-// plump bell-shaped foliage tiers with wavy hems, a velvety satin teal finish,
-// metallic and glossy baubles, a puffy gold star, and a thick gold puck and trunk.
+// A 3D Christmas tree in the style of a soft studio product render.
+// Geometry: three separate, deeply flared tiers with concave slopes and thick, flat,
+// bevelled rims; a raised scalloped collar around the middle of each tier; a sharp tip
+// with a puffy star; a short wide trunk on a heavy, crisp-edged gold puck.
 // Orthographic camera (no perspective), still scene: drawn once and on resize.
 import * as THREE from "./vendor/three-0.187.0.min.js";
 
@@ -8,27 +9,28 @@ const { RoomEnvironment } = THREE;
 const smooth = (u) => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
 
 // ======================================================================
-// Settings
+// Settings (geometry)
 // ======================================================================
 const CAMERA_TILT_DEG = 5;   // 0 = perfectly level front view; a few degrees shows the floor shadow
-const APEX_Y = 5.62;         // the tip of the tree
-const ENVELOPE = 0.36;       // how fast the tree narrows toward the tip (radius per unit of height)
 
-// Foliage tiers, bottom first. Each tier's hem sits at height y; its rim flares a little
-// beyond the tree's outline; waves = bumps around the hem; the top tier runs up to the tip.
-// Four tiers plus the small apex tip on top.
+// Three tiers, bottom first. Each is a flared cone:
+//   rim     height of the flat bottom of the rim
+//   R       rim radius
+//   H       height of the (virtual) cone above the rim; the top tier's tip is at rim + rimThick + H
+//   curve   > 1 makes the slope concave: swept in near the top, flaring out toward the rim
+//   tuckTo  where a lower tier ends, hidden up inside the tier above
+//   collar  the scalloped band: at = height up the visible slope (0 rim .. 1 top), waves around, wave size
 const TIERS = [
-  { y: 1.25, flare: 0.16, waves: 9, wave: 0.07 },
-  { y: 2.12, flare: 0.15, waves: 8, wave: 0.065 },
-  { y: 2.92, flare: 0.14, waves: 7, wave: 0.058 },
-  { y: 3.66, flare: 0.13, waves: 6, wave: 0.05 },
-  { y: 4.36, flare: 0.11, waves: 5, wave: 0.042 },   // apex tip
+  { rim: 1.02, R: 2.24, H: 4.6, curve: 1.6, tuckTo: 3.25, collar: { at: 0.42, waves: 10, wave: 0.07 } },
+  { rim: 2.9,  R: 1.71, H: 3.3, curve: 1.6, tuckTo: 4.8,  collar: { at: 0.45, waves: 8,  wave: 0.065 } },
+  { rim: 4.45, R: 1.21, H: 1.88, curve: 1.4, collar: { at: 0.45, waves: 6, wave: 0.06 } },
 ];
-const TUCK = 0.4;            // how far each tier reaches up inside the one above
+const RIM = { thick: 0.14, bevel: 0.045 };    // thickness of each tier's flat rim, and its edge rounding
+const COLLAR = { band: 0.26, thick: 0.042 };  // height of the collar above its wavy edge, and how far it stands out
 
-const PUCK = { r: 1.32, h: 0.42, round: 0.1 };
-const TRUNK = { r: 0.42, top: 1.55, round: 0.06 };
-const STAR = { y: 5.93, outer: 0.34, inner: 0.16 };
+const PUCK = { r: 1.9, h: 0.5, chamfer: 0.07, round: 0.02 };
+const TRUNK = { r: 0.48, top: 1.2 };
+const STAR = { outer: 0.29, inner: 0.135 };
 
 const COLORS = {
   foliage: 0x154a43,   // deep pine teal
@@ -55,7 +57,7 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; // soft studio reflections
 scene.environmentIntensity = 0.45;
 
-const CENTER_Y = 3.05;
+const CENTER_Y = 3.6;   // middle of the tree, puck to star
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
 {
   const tilt = THREE.MathUtils.degToRad(CAMERA_TILT_DEG), dist = 24;
@@ -71,7 +73,7 @@ const key = new THREE.DirectionalLight(0xffe6c8, 3.0);
 key.position.set(-4.5, 12, 7);
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
-Object.assign(key.shadow.camera, { left: -4, right: 8, top: 7.5, bottom: -2.5, near: 1, far: 40 }); // wide enough for the floor shadow
+Object.assign(key.shadow.camera, { left: -4, right: 8, top: 8.2, bottom: -2.5, near: 1, far: 40 }); // wide enough for the floor shadow
 key.shadow.bias = -0.0004;
 key.shadow.normalBias = 0.025;
 key.shadow.radius = 6;
@@ -108,7 +110,7 @@ scene.add(floor);
   g.fillStyle = grad;
   g.fillRect(0, 0, 256, 256);
   const blob = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.9, 3.9),
+    new THREE.PlaneGeometry(5.4, 5.4),
     new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }),
   );
   blob.rotation.x = -Math.PI / 2;
@@ -142,20 +144,20 @@ scene.add(tree);
 const solid = (mesh) => { mesh.castShadow = true; mesh.receiveShadow = true; return mesh; };
 
 // ======================================================================
-// Helpers: a smooth surface of revolution with optional waves
+// Helper: a surface of revolution whose profile may change with the angle
 // ======================================================================
-// profile: [{ r, y, w }] from top to bottom; w (0..1) is how much the hem wave moves that point.
-// waveFn(theta) returns { dy, dr } for a full-strength point.
-function revolve(profile, segments, waveFn) {
-  const cols = segments + 1, rows = profile.length;
+// rows: number of profile points; pointAt(a, row) returns { r, y } for angle a.
+// A profile point marked as a crease is listed twice in a row (same position):
+// that keeps the edge crisp because normals aren't averaged across it.
+function revolveGrid(rows, pointAt, segments = 192) {
+  const cols = segments + 1;
   const pos = new Float32Array(cols * rows * 3);
   for (let c = 0; c < cols; c++) {
     const a = (c / segments) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
-    const wv = waveFn ? waveFn(a) : { dy: 0, dr: 0 };
-    profile.forEach((p, r) => {
-      const rad = Math.max(0, p.r + wv.dr * p.w), y = p.y + wv.dy * p.w, i = (r * cols + c) * 3;
-      pos[i] = rad * ca; pos[i + 1] = y; pos[i + 2] = rad * sa;
-    });
+    for (let r = 0; r < rows; r++) {
+      const p = pointAt(a, r), i = (r * cols + c) * 3;
+      pos[i] = p.r * ca; pos[i + 1] = p.y; pos[i + 2] = p.r * sa;
+    }
   }
   const index = [];
   for (let r = 0; r < rows - 1; r++) for (let c = 0; c < segments; c++) {
@@ -166,117 +168,132 @@ function revolve(profile, segments, waveFn) {
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   geo.setIndex(index);
   geo.computeVertexNormals();
-  // Weld the seam: average normals of the first and last column so there's no visible line
+  // Weld the seam so there's no visible line where the surface closes
   const n = geo.attributes.normal.array;
   for (let r = 0; r < rows; r++) {
-    const i = (r * cols) * 3, j = (r * cols + segments) * 3;
+    const i = r * cols * 3, j = (r * cols + segments) * 3;
     for (let k = 0; k < 3; k++) { const m = (n[i + k] + n[j + k]) / 2; n[i + k] = m; n[j + k] = m; }
   }
   return geo;
 }
+const lathe = (profile, segments) => revolveGrid(profile.length, (a, r) => profile[r], segments);
+const arc = (cx, cy, rad, a0, a1, steps = 5) =>
+  Array.from({ length: steps + 1 }, (_, i) => {
+    const a = a0 + (a1 - a0) * (i / steps);
+    return { r: cx + rad * Math.cos(a), y: cy + rad * Math.sin(a) };
+  });
 
-// A rounded-edge cylinder profile (for the puck and trunk), from top center down to bottom center
-function roundedCylinderProfile(r, y0, y1, round, roundBottom = true) {
-  const pts = [{ r: 0, y: y1 }];
-  const arc = (cx, cy, a0, a1) => {
-    for (let i = 0; i <= 6; i++) {
-      const a = a0 + (a1 - a0) * (i / 6);
-      pts.push({ r: cx + round * Math.cos(a), y: cy + round * Math.sin(a) });
-    }
-  };
-  arc(r - round, y1 - round, Math.PI / 2, 0);                 // top edge
-  if (roundBottom) arc(r - round, y0 + round, 0, -Math.PI / 2); // bottom edge
-  else pts.push({ r, y: y0 });
-  pts.push({ r: 0, y: y0 });
-  return pts.map((p) => ({ ...p, w: 0 }));
+// ======================================================================
+// Base: heavy gold puck with a crisp top chamfer, and a short wide trunk
+// ======================================================================
+{
+  const { r, h, chamfer: c, round } = PUCK;
+  const profile = [
+    { r: 0, y: h },
+    { r: r - c, y: h }, { r: r - c, y: h },              // crisp edge into the chamfer
+    { r, y: h - c }, { r, y: h - c },                    // crisp edge out of the chamfer
+    ...arc(r - round, round, round, 0, -Math.PI / 2, 3), // slightly softened bottom edge
+    { r: 0, y: 0 },
+  ];
+  tree.add(solid(new THREE.Mesh(lathe(profile, 160), goldMat)));
+}
+{
+  const { r, top } = TRUNK;
+  const profile = [{ r: 0, y: top }, { r, y: top }, { r, y: top }, { r, y: PUCK.h }, { r, y: PUCK.h }, { r: 0, y: PUCK.h }];
+  tree.add(solid(new THREE.Mesh(lathe(profile, 96), brassMat)));
+  const fillet = solid(new THREE.Mesh(new THREE.TorusGeometry(r + 0.005, 0.04, 16, 96), brassMat));
+  fillet.rotation.x = Math.PI / 2;
+  fillet.position.y = PUCK.h + 0.012;
+  tree.add(fillet);
 }
 
 // ======================================================================
-// Base: thick gold puck and a stubby brass trunk
+// Tiers: concave flared cones with thick, flat, bevelled rims
 // ======================================================================
-tree.add(solid(new THREE.Mesh(revolve(roundedCylinderProfile(PUCK.r, 0, PUCK.h, PUCK.round), 128), goldMat)));
-tree.add(solid(new THREE.Mesh(
-  revolve(roundedCylinderProfile(TRUNK.r, PUCK.h - 0.01, TRUNK.top, TRUNK.round, false), 96), brassMat)));
-// A small rounded fillet where the trunk meets the puck
-const fillet = solid(new THREE.Mesh(new THREE.TorusGeometry(TRUNK.r + 0.01, 0.045, 16, 96), brassMat));
-fillet.rotation.x = Math.PI / 2;
-fillet.position.y = PUCK.h + 0.015;
-tree.add(fillet);
+// Radius of a tier's slope at height y (concave: r = R * (1 - u)^curve)
+function slopeR(t, y) {
+  const u = Math.min(1, Math.max(0, (y - (t.rim + RIM.thick)) / t.H));
+  return t.R * Math.pow(1 - u, t.curve);
+}
+// Top of the visible slope: the top tier's tip, or where the tier above covers it
+const visibleTop = (i) => (i === TIERS.length - 1 ? TIERS[i].rim + RIM.thick + TIERS[i].H : TIERS[i + 1].rim);
 
-// ======================================================================
-// Foliage tiers: plump bells with a rolled, wavy hem
-// ======================================================================
-const outline = (y) => ENVELOPE * (APEX_Y - y);   // the tree's overall taper
-
-const tierShapes = TIERS.map((t, i) => {
+TIERS.forEach((t, i) => {
   const isTop = i === TIERS.length - 1;
-  const R = outline(t.y) + t.flare;                // hem radius
-  const yTop = isTop ? APEX_Y : TIERS[i + 1].y + TUCK;
-  const rTop = isTop ? 0 : outline(yTop) * 0.82;   // tucked inside the tier above
-  const roll = 0.085;                              // radius of the rolled hem
-  const phase = i * 1.7;
-
-  // Body: from the top down to the hem, bowed outward like a bell
-  const body = [];
-  const N = 28;
-  const surface = (s) => {
-    // s = 0 at the top, 1 at the hem
-    const y = yTop + (t.y + roll - yTop) * s;
-    let r = rTop + (R - rTop) * Math.pow(s, 0.92);
-    r += R * 0.055 * Math.sin(Math.PI * s) * (isTop ? 0.6 : 1);           // plump bulge
-    if (isTop) r *= smooth(s / 0.06) * 0.85 + 0.15 * Math.min(1, s / 0.06); // rounded tip
-    return { r, y };
-  };
-  for (let k = 0; k <= N; k++) {
-    const s = k / N, p = surface(s);
-    body.push({ ...p, w: smooth((s - 0.35) / 0.55) });
+  const yEdge = t.rim + RIM.thick;                 // where the slope meets the rim
+  const yEnd = isTop ? yEdge + t.H : t.tuckTo;     // sharp tip, or tucked inside the tier above
+  const { bevel } = RIM;
+  const profile = [];
+  if (isTop) profile.push({ r: 0, y: yEnd }, { r: 0, y: yEnd }); // sharp point
+  else profile.push({ r: 0, y: yEnd }, { r: slopeR(t, yEnd), y: yEnd });
+  for (let k = 1; k <= 48; k++) {
+    const y = yEnd + (yEdge - yEnd) * (k / 48);
+    profile.push({ r: slopeR(t, y), y });
   }
-  // Rolled hem: curls around and tucks underneath
-  const cx = R - roll, cy = t.y + roll;
-  for (let k = 1; k <= 10; k++) {
-    const a = -(k / 10) * Math.PI * 1.05;            // from the outside, down and under
-    body.push({ r: cx + roll * Math.cos(a), y: cy + roll * Math.sin(a), w: 1 });
-  }
-  // Underside: rises inward like the inside of a bell
-  const under = [[0.82, 0.07], [0.62, 0.2], [0.42, 0.32], [0.24, 0.4]];
-  for (const [f, dy] of under) body.push({ r: (R - 2 * roll) * f, y: t.y + dy, w: smooth((f - 0.4) / 0.4) });
+  // Rim: rounded outer top edge, short vertical side, rounded bottom edge, flat underside
+  profile.push(...arc(t.R - bevel, yEdge - bevel, bevel, Math.PI / 2, 0, 4).slice(1));
+  profile.push(...arc(t.R - bevel, t.rim + bevel, bevel, 0, -Math.PI / 2, 4));
+  profile.push({ r: t.R - bevel, y: t.rim });                       // crease: flat bottom stays flat
+  profile.push({ r: Math.max(TRUNK.r + 0.02, t.R * 0.3), y: t.rim });
+  profile.push({ r: 0, y: t.rim + 0.15 });
+  tree.add(solid(new THREE.Mesh(lathe(profile, 192), foliageMat)));
 
-  const waveFn = (a) => ({
-    dy: t.wave * Math.sin(t.waves * a + phase),
-    dr: t.wave * 0.45 * Math.cos(t.waves * a + phase),
-  });
-  tree.add(solid(new THREE.Mesh(revolve(body, 192, waveFn), foliageMat)));
-  return { t, R, yTop, surface, waveFn, roll };
+  // Scalloped collar: a raised band hugging the slope, with a wavy, rounded lower lip
+  const { at, waves, wave } = t.collar;
+  const yMid = yEdge + at * (visibleTop(i) - yEdge);
+  const { band, thick } = COLLAR;
+  const lipY = (a) => yMid + wave * Math.sin(waves * a + i * 0.9);
+  // Rows: blends out of the slope at the top, stands proud, then a rounded lip back into the slope
+  const rows = [];
+  for (let k = 0; k <= 10; k++) rows.push({ s: k / 10, lip: false });
+  for (let k = 1; k <= 6; k++) rows.push({ s: k / 6, lip: true });
+  const collarGeo = revolveGrid(rows.length, (a, ri) => {
+    const row = rows[ri], yl = lipY(a);
+    if (!row.lip) {
+      const y = yl + band * (1 - row.s);
+      return { r: slopeR(t, y) - 0.004 + thick * smooth(row.s * 1.6), y };
+    }
+    // Rounded lip: half-turn from the outer face, under, and back into the slope
+    const ang = (row.s * Math.PI) * 0.95;
+    const y = yl - (thick * 0.55) * Math.sin(ang);
+    return { r: slopeR(t, y) + thick * (0.5 + 0.5 * Math.cos(ang)) - 0.004 * row.s, y };
+  }, 256);
+  tree.add(solid(new THREE.Mesh(collarGeo, foliageMat)));
 });
 
 // ======================================================================
-// Ornaments: nestled on the tiers, near the hems. [angle°, height on tier (0 hem .. 1 top), size, finish]
+// Ornaments: [tier, angle°, where, size, finish]
+//   where >= 0: on the slope (0 = just above the rim, 1 = top of the visible slope)
+//   where = "rim": sitting on the outer edge of the rim
 // Angle 90° faces the camera; 0° is the right edge, 180° the left.
 // ======================================================================
 const ORNAMENTS = [
-  [[38, 0.14, 0.14, "crimson"], [102, 0.3, 0.13, "gold"], [148, 0.14, 0.15, "silver"]],
-  [[28, 0.2, 0.13, "gold"], [80, 0.16, 0.14, "silver"], [135, 0.3, 0.13, "crimson"]],
-  [[52, 0.24, 0.12, "silver"], [118, 0.14, 0.13, "gold"], [160, 0.34, 0.115, "crimson"]],
-  [[66, 0.22, 0.11, "crimson"], [128, 0.3, 0.11, "silver"]],
-  [[100, 0.3, 0.1, "gold"]],
+  [0, 160, "rim", 0.19, "gold"], [0, 18, "rim", 0.18, "crimson"],
+  [0, 118, 0.2, 0.18, "gold"], [0, 72, 0.62, 0.17, "silver"],
+  [1, 165, "rim", 0.17, "gold"], [1, 14, "rim", 0.17, "gold"],
+  [1, 128, 0.72, 0.16, "silver"], [1, 55, 0.78, 0.16, "crimson"], [1, 108, 0.18, 0.16, "gold"],
+  [2, 125, 0.35, 0.15, "silver"], [2, 30, 0.12, 0.14, "crimson"],
 ];
 const ballGeo = new THREE.SphereGeometry(1, 48, 24);
-ORNAMENTS.forEach((list, ti) => {
-  const { surface, waveFn, roll } = tierShapes[ti];
-  for (const [deg, h, size, finish] of list) {
-    const a = THREE.MathUtils.degToRad(deg);
-    const s = 1 - h;                                   // surface() runs top (0) to hem (1)
-    const p = surface(s), wv = waveFn(a), w = smooth((s - 0.35) / 0.55);
-    const r = p.r + wv.dr * w + size * 0.72, y = p.y + wv.dy * w + size * 0.25 + (h < 0.15 ? roll : 0);
-    const ball = solid(new THREE.Mesh(ballGeo, ORNAMENT_MATS[finish]));
-    ball.scale.setScalar(size);
-    ball.position.set(r * Math.cos(a), y, r * Math.sin(a));
-    tree.add(ball);
+for (const [ti, deg, where, size, finish] of ORNAMENTS) {
+  const t = TIERS[ti], a = THREE.MathUtils.degToRad(deg);
+  let r, y;
+  if (where === "rim") {
+    y = t.rim + RIM.thick * 0.5;
+    r = t.R + size * 0.55;                                  // tucked against the rim's edge
+  } else {
+    const yEdge = t.rim + RIM.thick;
+    y = yEdge + 0.08 + where * (visibleTop(ti) - yEdge - 0.16);
+    r = slopeR(t, y) + size * 0.6;                          // slightly embedded in the slope
   }
-});
+  const ball = solid(new THREE.Mesh(ballGeo, ORNAMENT_MATS[finish]));
+  ball.scale.setScalar(size);
+  ball.position.set(r * Math.cos(a), y, r * Math.sin(a));
+  tree.add(ball);
+}
 
 // ======================================================================
-// Star: puffy, rounded, satin gold
+// Star: smaller, thick and puffy, sitting on the sharp tip
 // ======================================================================
 const starShape = new THREE.Shape();
 for (let i = 0; i < 10; i++) {
@@ -285,18 +302,21 @@ for (let i = 0; i < 10; i++) {
   i ? starShape.lineTo(x, y) : starShape.moveTo(x, y);
 }
 const starGeo = new THREE.ExtrudeGeometry(starShape, {
-  depth: 0.04, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.065, bevelSegments: 12, curveSegments: 6,
+  depth: 0.08, bevelEnabled: true, bevelThickness: 0.1, bevelSize: 0.055, bevelSegments: 12, curveSegments: 8,
 });
 starGeo.center();
 starGeo.computeVertexNormals();
 const star = solid(new THREE.Mesh(starGeo, goldMat));
-star.position.y = STAR.y;
+{
+  const top = TIERS[TIERS.length - 1], tipY = top.rim + RIM.thick + top.H;
+  star.position.y = tipY + STAR.inner + 0.04;   // the tip sits in the notch between the two lower points
+}
 tree.add(star);
 
 // ======================================================================
 // Fit to the screen and draw
 // ======================================================================
-const VIEW = { halfH: 3.6, halfW: 2.3 }; // space around the tree, in world units
+const VIEW = { halfH: 3.95, halfW: 2.65 }; // space around the tree, in world units
 
 function render() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
