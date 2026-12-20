@@ -83,8 +83,8 @@ aimCamera(24);
 // Lighting
 // ======================================================================
 // Key: warm white, from the top-left-front, casting the soft shadows
-const key = new THREE.DirectionalLight(0xfff2de, 3.3);
-key.position.set(-7, 6, 4);   // more from the side: the right half of each cone falls into shadow
+const key = new THREE.DirectionalLight(0xfff2de, 3.0);
+key.position.set(-7, 8, 5);   // from the left side, front and above
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
 Object.assign(key.shadow.camera, { left: -4, right: 12, top: 8.2, bottom: -2.5, near: 1, far: 40 }); // wide enough for the floor shadow
@@ -94,18 +94,18 @@ key.shadow.radius = 4;
 key.shadow.blurSamples = 16;
 scene.add(key);
 
-// Fill: cool and soft, from the right, lifts the shadows on the right side without flattening
-const fill = new THREE.DirectionalLight(0xe8f4f4, 0.8);
-fill.position.set(6, 2, 4);
+// Front fill: brightens the front-facing surfaces while the crevices under the tiers stay dark
+const fill = new THREE.DirectionalLight(0xffffff, 1.3);
+fill.position.set(5, 4, 6);
 scene.add(fill);
 
 // Rim: warm back lights from behind and above, tracing the right and left silhouette
 // edges so the tree separates from the red backdrop
-const rim = new THREE.DirectionalLight(0xffaa99, 1.5);
-rim.position.set(2, 6, -6);
+const rim = new THREE.DirectionalLight(0xffd0b0, 1.5);
+rim.position.set(2, 7, -6);
 scene.add(rim);
-const rimLeft = new THREE.DirectionalLight(0xffaa99, 0.8);
-rimLeft.position.set(-3, 6, -6);
+const rimLeft = new THREE.DirectionalLight(0xd0fff4, 0.9);   // secondary rim, slightly cool
+rimLeft.position.set(-4, 5, -5);
 scene.add(rimLeft);
 
 // Ambient: white from above, dark red from the floor/backdrop below
