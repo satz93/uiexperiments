@@ -37,6 +37,7 @@ const COLORS = {
   sheen: 0x3d8e8c,     // soft velvety glow along rims and curves
   gold: 0xd4af37,
   brass: 0xc5a059,
+  pedestal: 0xc59b43,  // warm antique gold base
   silver: 0xdfe3e6,
   crimson: 0x7d0f1a,
 };
@@ -140,6 +141,8 @@ const foliageMat = new THREE.MeshPhysicalMaterial({
   envMapIntensity: 0.3,
 });
 const goldMat = new THREE.MeshStandardMaterial({ color: COLORS.gold, metalness: 0.9, roughness: 0.25 });
+// Pedestal: warm brushed gold; the studio reflections give its dark-to-bright sweep
+const pedestalMat = new THREE.MeshStandardMaterial({ color: COLORS.pedestal, metalness: 0.9, roughness: 0.28 });
 const brassMat = new THREE.MeshStandardMaterial({ color: COLORS.brass, metalness: 0.9, roughness: 0.3 });
 const ORNAMENT_MATS = {
   silver: new THREE.MeshStandardMaterial({ color: COLORS.silver, metalness: 0.85, roughness: 0.15 }),
@@ -205,7 +208,7 @@ const arc = (cx, cy, rad, a0, a1, steps = 5) =>
     ...arc(r - round, round, round, 0, -Math.PI / 2, 3), // slightly softened bottom edge
     { r: 0, y: 0 },
   ];
-  tree.add(solid(new THREE.Mesh(lathe(profile, 160), goldMat)));
+  tree.add(solid(new THREE.Mesh(lathe(profile, 160), pedestalMat)));
 }
 {
   const { r, top } = TRUNK;
