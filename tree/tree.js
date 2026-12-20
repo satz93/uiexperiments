@@ -144,8 +144,9 @@ key.shadow.mapSize.set(4096, 4096);   // fine enough to place shadows right at t
 Object.assign(key.shadow.camera, { left: -4, right: 12, top: 8.2, bottom: -2.5, near: 1, far: 40 }); // wide enough for the floor shadow
 key.shadow.bias = -0.0004;
 key.shadow.normalBias = 0.006;
-key.shadow.radius = 4;
-key.shadow.blurSamples = 16;
+key.shadow.radius = 14;          // wider blur: softer edge on the band each tier casts
+key.shadow.intensity = 0.8;      // shadows a little lighter, not pitch dark
+key.shadow.blurSamples = 24;
 scene.add(key);
 
 // Front fill: brightens the front-facing surfaces while the crevices under the tiers stay dark
@@ -416,7 +417,7 @@ const ORNAMENTS = [
   [0, 110, 1.72, 0.19, "gold"], [0, 3, 1.6, 0.2, "crimson"],
 ];
 const SHOW_ORNAMENTS = true;   // set to false to hide the baubles
-const ORNAMENT_SCALE = 0.5;    // multiplies every bauble's size above
+const ORNAMENT_SCALE = 0.75;   // multiplies every bauble's size above
 const ballGeo = new THREE.SphereGeometry(1, 48, 24);
 const baubles = [];
 for (const [ti, deg, y, baseSize, finish] of SHOW_ORNAMENTS ? ORNAMENTS : []) {
