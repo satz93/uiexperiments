@@ -44,7 +44,6 @@ const TRUNK = { r: 0.48, top: 1.2 };
 const STAR = { outer: 0.29, inner: 0.135 };
 
 const COLORS = {
-  foliage: 0x0a4241,   // deep rich forest-teal
   sheen: 0x3d8e8c,     // soft velvety glow along rims and curves
   gold: 0xd4af37,
   brass: 0xc5a059,
@@ -140,19 +139,24 @@ scene.add(floor);
 // ======================================================================
 // Materials
 // ======================================================================
+// Smooth, injection-moulded premium plastic. It has its own copy of the studio map:
+// Three.js would otherwise replace envMapIntensity with the scene-wide value used for the gold parts.
 const foliageMat = new THREE.MeshPhysicalMaterial({
-  color: COLORS.foliage,
-  roughness: 0.48,           // broad, soft specular highlight without looking like plastic
-  metalness: 0.12,
-  clearcoat: 0.35,           // smooth ceramic/lacquer outer sheen
-  clearcoatRoughness: 0.45,  // keeps the clearcoat highlight broad and diffused
-  sheen: 0.25,               // velvety glow along rims and curves
-  sheenRoughness: 0.6,
-  sheenColor: COLORS.sheen,
-  // Given its own copy of the studio map: Three.js would otherwise replace
-  // envMapIntensity with the scene-wide value used for the gold parts.
+  color: 0x075b50,
+
+  metalness: 0.03,
+  roughness: 0.30,
+
+  clearcoat: 0.55,
+  clearcoatRoughness: 0.25,
+
+  sheen: 0.08,
+  sheenRoughness: 0.5,
+  sheenColor: 0x3d8e8c,
+
   envMap: scene.environment,
-  envMapIntensity: 0.3,
+  envMapIntensity: 0.8,
+
   vertexColors: true,        // carries the fake ambient occlusion
 });
 const goldMat = new THREE.MeshStandardMaterial({ color: COLORS.gold, metalness: 0.9, roughness: 0.25 });
