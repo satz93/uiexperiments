@@ -29,6 +29,7 @@
     // seconds, then fade into the snow layer (which already holds them)
     let resting = [];
     const REST_FRAMES = 360, REST_FADE = 120, REST_MAX = 400;
+    const SQUASH_FRAMES = 14, FLAT_W = 1.7, FLAT_H = 0.4; // a landed flake spreads into a flat smear
     let tilt = 0, tiltTarget = 0;   // -1 (left) .. 1 (right)
     const ledges = new Map(); // id -> { cols, base, left, width, chance, max }
 
@@ -141,11 +142,13 @@
         const at = (x) => {
           const pos = Math.min(l.cols.length - 1, Math.max(0, ((x - l.left) / l.width) * (l.cols.length - 1)));
           const k = Math.min(l.cols.length - 2, Math.floor(pos)), i = Math.round(pos);
-          return { i, top: l.base[k] + (l.base[k + 1] - l.base[k]) * (pos - k) - l.cols[i] };
+          const step = l.width / (l.cols.length - 1);
+          return { i, top: l.base[k] + (l.base[k + 1] - l.base[k]) * (pos - k) - l.cols[i],
+                   angle: Math.atan2(l.base[k + 1] - l.base[k], step) };
         };
         const before = at(prevX), now = at(f.x), i = now.i;
         if (prevY + f.r <= before.top && f.y + f.r >= now.top) {
-          resting.push({ x: f.x, y: now.top - f.r * 0.5, r: f.r, age: 0 });
+          resting.push({ x: f.x, y: now.top, r: f.r, angle: now.angle, age: 0 });
           if (resting.length > REST_MAX) resting.shift();
           deposit(l.cols, i, f.r * 1.6, l.max);
           return true;
@@ -224,8 +227,11 @@
       // Flakes resting where they landed, fading out at the end
       for (const s of resting) {
         ctx.globalAlpha = Math.min(1, (REST_FRAMES - s.age) / REST_FADE);
+        // Squash from round to a flat smear lying along the surface
+        const t = Math.min(1, s.age / SQUASH_FRAMES), e = 1 - (1 - t) * (1 - t);
+        const rx = s.r * (1 + (FLAT_W - 1) * e), ry = s.r * (1 + (FLAT_H - 1) * e);
         ctx.beginPath();
-        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.ellipse(s.x + Math.sin(s.angle) * ry, s.y - Math.cos(s.angle) * ry, rx, ry, s.angle, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.globalAlpha = 1;
