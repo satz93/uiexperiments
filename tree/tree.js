@@ -26,7 +26,7 @@ const TIERS = [
   { rim: 4.45, R: 1.21, H: 1.88, curve: 1.4, collar: { at: 0.45, waves: 6, wave: 0.06 } },
 ];
 const RIM = { round: 0.12 };  // radius of the one smooth curve that rolls each slope over into its flat underside
-const COLLAR = { thick: 0.12 };  // how far the wavy outer layer stands proud of the cone
+const COLLAR = { thick: 0.12, edge: 0.022 };  // how far the wavy layer stands proud, and the rounding of its edge
 
 const PUCK = { r: 1.9, h: 0.5, chamfer: 0.07, round: 0.02 };
 const TRUNK = { r: 0.48, top: 1.2 };
@@ -255,25 +255,29 @@ TIERS.forEach((t, i) => {
   // thick wavy lip that stands proud of the cone below it (and casts a small shadow).
   const { at, waves, wave } = t.collar;
   const yMid = yEdge + at * (visibleTop(i) - yEdge);
-  const { thick } = COLLAR;
+  const { thick, edge: rf } = COLLAR;
   const lipY = (a) => yMid + wave * Math.sin(waves * a + i * 0.9);
   // The layer reaches up to the tip (top tier, thinning to nothing so the point stays sharp)
   // or up inside the tier above (lower tiers, where its top is hidden), at full thickness.
   const yCap = isTop ? yEnd : t.tuckTo;
   const rows = [];
   for (let k = 0; k <= 40; k++) rows.push({ s: k / 40, lip: false });
-  for (let k = 1; k <= 8; k++) rows.push({ s: k / 8, lip: true });
+  for (let k = 1; k <= 10; k++) rows.push({ s: k / 10, lip: true });
   const collarGeo = revolveGrid(rows.length, (a, ri) => {
     const row = rows[ri], yl = lipY(a);
     if (!row.lip) {
-      const y = yCap + (yl - yCap) * row.s;
+      const y = yCap + (yl + rf - yCap) * row.s;
       const k = isTop ? row.s : 1;              // top tier: shell tapers to the sharp point
       return { r: slopeR(t, y) + thick * k, y };
     }
-    // Rounded lip: half-turn from the outer face, under, and back into the slope
-    const ang = (row.s * Math.PI) * 0.95;
-    const y = yl - (thick * 0.55) * Math.sin(ang);
-    return { r: slopeR(t, y) + thick * (0.5 + 0.5 * Math.cos(ang)) - 0.004 * row.s, y };
+    // Crisp lip: a small rounded corner, then a flat underside back into the slope
+    const cx = slopeR(t, yl + rf) + thick - rf;
+    if (row.s <= 0.5) {
+      const ang = -(row.s / 0.5) * (Math.PI / 2);
+      return { r: cx + rf * Math.cos(ang), y: yl + rf + rf * Math.sin(ang) };
+    }
+    const u = (row.s - 0.5) / 0.5;
+    return { r: cx + (slopeR(t, yl) - 0.004 - cx) * u, y: yl };
   }, 256);
   tree.add(solid(new THREE.Mesh(collarGeo, foliageMat)));
 });
