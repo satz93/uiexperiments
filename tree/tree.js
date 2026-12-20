@@ -456,17 +456,17 @@ for (const [ti, deg, y, baseSize, finish] of SHOW_ORNAMENTS ? ORNAMENTS : []) {
 }
 
 // ======================================================================
-// Wire: a black cable looped once round each tier, slanting across the front and
-// going round the back, hugging the surface and riding over the wavy layer
+// Wire: a black cable coiled round each tier, wrapping round twice as it goes down.
+// It starts and ends at the back, hugs the surface and rides over the wavy layer.
 // ======================================================================
-// Per tier: mid = height of the loop's centre and tilt = how far it rises/falls
-// (both as a share of the tier's visible height, from its rim), turn = angle of its lowest point
+// Per tier: from/to = heights where the coil starts and ends (share of the tier's visible
+// height, from its rim), start = angle where it begins (180-360° is the back), turns = wraps.
+// These keep every coil clear of the baubles, above the rim and below the tier above.
 const WIRE = { r: 0.032, gap: 0.006 };
-// Each loop sits on the lower slope of its tier: above the rim, below the wavy layer, clear of the baubles
-const WIRE_LOOPS = [
-  { tier: 0, mid: 0.26, tilt: 0.14, turn: 30 },
-  { tier: 1, mid: 0.22, tilt: 0.1, turn: 60 },
-  { tier: 2, mid: 0.26, tilt: 0.16, turn: 40 },
+const WIRE_COILS = [
+  { tier: 0, from: 0.83, to: 0.1, start: 270, turns: 2 },
+  { tier: 1, from: 0.74, to: 0.37, start: 245, turns: 2 },
+  { tier: 2, from: 0.83, to: 0.1, start: 195, turns: 2 },
 ];
 {
   // Radius of the tree's outer surface at height y, angle a (whichever tier sticks out most)
@@ -484,23 +484,27 @@ const WIRE_LOOPS = [
   const wireMat = new THREE.MeshPhysicalMaterial({
     color: 0x0b0b0b, metalness: 0, roughness: 0.35, clearcoat: 0.4, clearcoatRoughness: 0.3,
   });
-  for (const { tier, mid, tilt, turn } of WIRE_LOOPS) {
+  const capGeo = new THREE.SphereGeometry(WIRE.r, 12, 8);
+  for (const { tier, from, to, start, turns } of WIRE_COILS) {
     const t = TIERS[tier], span = visibleTop(tier) - t.rim;
-    const yc = t.rim + mid * span, amp = tilt * span, low = THREE.MathUtils.degToRad(turn);
-    const n = 720, rs = [], ys = [], as = [];
-    for (let k = 0; k < n; k++) {
-      const a = (k / n) * Math.PI * 2;
-      const y = yc - amp * Math.cos(a - low);                         // a tilted ring: lowest at `turn`
+    const y0 = t.rim + from * span, y1 = t.rim + to * span, a0 = THREE.MathUtils.degToRad(start);
+    const n = 1200, rs = [], ys = [], as = [];
+    for (let k = 0; k <= n; k++) {
+      const u = k / n, a = a0 + u * turns * Math.PI * 2, y = y0 + (y1 - y0) * u;
       as.push(a); ys.push(y); rs.push(surfaceR(y, a) + WIRE.r + WIRE.gap);
     }
     // Ease the radius over the wavy edge so the wire bends instead of kinking: take the
-    // widest radius nearby (never cutting into the tree), then soften it (the loop wraps round)
-    const W = 6, at = (arr, k) => arr[(k + n) % n];
+    // widest radius nearby (never cutting into the tree), then soften it
+    const W = 8, at = (arr, k) => arr[Math.min(n, Math.max(0, k))];
     const wide = rs.map((_, k) => { let m = 0; for (let d = -W; d <= W; d++) m = Math.max(m, at(rs, k + d)); return m; });
     const soft = wide.map((_, k) => { let sum = 0; for (let d = -W; d <= W; d++) sum += at(wide, k + d); return sum / (2 * W + 1); });
     const pts = soft.map((r, k) => new THREE.Vector3(r * Math.cos(as[k]), ys[k], r * Math.sin(as[k])));
-    const curve = new THREE.CatmullRomCurve3(pts, true);
-    tree.add(solid(new THREE.Mesh(new THREE.TubeGeometry(curve, 600, WIRE.r, 10, true), wireMat)));
+    tree.add(solid(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 900, WIRE.r, 10, false), wireMat)));
+    for (const p of [pts[0], pts[n]]) {                               // rounded ends
+      const cap = solid(new THREE.Mesh(capGeo, wireMat));
+      cap.position.copy(p);
+      tree.add(cap);
+    }
   }
 }
 
