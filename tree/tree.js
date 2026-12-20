@@ -33,8 +33,8 @@ const TRUNK = { r: 0.48, top: 1.2 };
 const STAR = { outer: 0.29, inner: 0.135 };
 
 const COLORS = {
-  foliage: 0x093a3a,   // deep pine teal (base / midtone)
-  sheen: 0x2d7473,     // muted seafoam teal: soft glow on lit edges
+  foliage: 0x0a4241,   // deep rich forest-teal
+  sheen: 0x3d8e8c,     // soft velvety glow along rims and curves
   gold: 0xd4af37,
   brass: 0xc5a059,
   silver: 0xdfe3e6,
@@ -48,7 +48,7 @@ const canvas = document.getElementById("scene");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+renderer.toneMappingExposure = 1.08;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoftShadowMap was removed in this Three.js; blur via shadow.radius
 
@@ -69,7 +69,7 @@ const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
 // Lighting
 // ======================================================================
 // Key: warm white, from the top-left-front, casting the soft shadows
-const key = new THREE.DirectionalLight(0xfff2de, 2.8);
+const key = new THREE.DirectionalLight(0xfff2de, 3.3);
 key.position.set(-7, 6, 4);   // more from the side: the right half of each cone falls into shadow
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
@@ -127,11 +127,17 @@ scene.add(floor);
 // ======================================================================
 const foliageMat = new THREE.MeshPhysicalMaterial({
   color: COLORS.foliage,
-  roughness: 0.65,         // satin finish
-  metalness: 0.08,
-  sheen: 0.25,              // velvety light falloff at the edges
-  sheenRoughness: 0.8,
+  roughness: 0.48,           // broad, soft specular highlight without looking like plastic
+  metalness: 0.12,
+  clearcoat: 0.35,           // smooth ceramic/lacquer outer sheen
+  clearcoatRoughness: 0.45,  // keeps the clearcoat highlight broad and diffused
+  sheen: 0.4,                // velvety glow along rims and curves
+  sheenRoughness: 0.6,
   sheenColor: COLORS.sheen,
+  // Given its own copy of the studio map: Three.js would otherwise replace
+  // envMapIntensity with the scene-wide value used for the gold parts.
+  envMap: scene.environment,
+  envMapIntensity: 0.7,
 });
 const goldMat = new THREE.MeshStandardMaterial({ color: COLORS.gold, metalness: 0.9, roughness: 0.25 });
 const brassMat = new THREE.MeshStandardMaterial({ color: COLORS.brass, metalness: 0.9, roughness: 0.3 });
