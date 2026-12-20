@@ -471,7 +471,8 @@ const LIGHTS = {
   socket: { r: 0.032, len: 0.065, color: 0xf2a531 },
   bulb: { r: 0.05, len: 0.15 },
   colors: [0xff3020, 0x52e23c, 0xffd27a],   // red, green, warm clear: cycled along the tree
-  glow: 0.35, reach: 0.9,                   // light each bulb throws on the tree round it
+  glow: 0.18, reach: 0.75,                  // light each bulb throws on the tree round it (kept dimmer than the bulb)
+  extra: { tier: 0, color: 0xffb300 },      // one more, yellow, between the two on the bottom tier
 };
 // Each strand keeps to one side of its tier's wavy ridge, never crossing it: top tier
 // below the ridge, middle and bottom tiers above it. tilt (share of the tier's visible
@@ -518,10 +519,11 @@ const WIRE_COILS = [
     }
     return lathe(pts, 48);
   })();
-  const bulbMats = LIGHTS.colors.map((c) => new THREE.MeshPhysicalMaterial({
-    color: c, emissive: c, emissiveIntensity: 0.75, roughness: 0.12, metalness: 0,
+  const bulbMat = (c) => new THREE.MeshPhysicalMaterial({
+    color: c, emissive: c, emissiveIntensity: 0.85, roughness: 0.12, metalness: 0,
     clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.92,
-  }));
+  });
+  const bulbMats = LIGHTS.colors.map(bulbMat), extraMat = bulbMat(LIGHTS.extra.color);
   const UP = new THREE.Vector3(0, 1, 0);
   function addLights(pts, tier) {
     const t = TIERS[tier], n = pts.length - 1, len = Math.hypot(t.H, t.Rs);
@@ -554,11 +556,10 @@ const WIRE_COILS = [
       const k = ok[Math.floor(random() * ok.length)];
       if (picked.every((j) => Math.abs(j - k) > n * 0.12)) picked.push(k);   // keep them apart
     }
-    for (const k of picked.sort((x, y) => x - y)) {
+    picked.sort((x, y) => x - y);
+    const add = (k, color, mat) => {
       const { normal, down, anchor } = place(k);
       const turn = new THREE.Quaternion().setFromUnitVectors(UP, down);
-      const color = LIGHTS.colors[lightCount % LIGHTS.colors.length], mat = bulbMats[lightCount % bulbMats.length];
-      lightCount++;
       const socket = solid(new THREE.Mesh(socketGeo, socketMat));       // clip round the wire
       socket.quaternion.copy(turn);
       socket.position.copy(anchor).addScaledVector(down, SO.len * 0.5 - SO.r * 0.6);
@@ -571,6 +572,17 @@ const WIRE_COILS = [
       const glow = new THREE.PointLight(color, LIGHTS.glow, LIGHTS.reach, 2);   // its light on the tree
       glow.position.copy(anchor).addScaledVector(down, SO.len + BU.len * 0.45).addScaledVector(normal, 0.02);
       tree.add(glow);
+    };
+    for (const k of picked) {
+      add(k, LIGHTS.colors[lightCount % LIGHTS.colors.length], bulbMats[lightCount % bulbMats.length]);
+      lightCount++;
+    }
+    // The extra yellow one: the free spot nearest halfway between the two
+    if (tier === LIGHTS.extra.tier && picked.length === 2) {
+      const mid = (picked[0] + picked[1]) / 2;
+      const k = ok.filter((j) => picked.every((i) => Math.abs(i - j) > n * 0.05))
+        .sort((x, y) => Math.abs(x - mid) - Math.abs(y - mid))[0];
+      if (k !== undefined) add(k, LIGHTS.extra.color, extraMat);
     }
   }
 
