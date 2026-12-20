@@ -1,7 +1,7 @@
 // A 3D Christmas tree in the style of a soft studio product render.
-// Geometry: three separate, deeply flared tiers with concave slopes and thick, flat,
-// bevelled rims; a raised scalloped collar around the middle of each tier; a sharp tip
-// with a puffy star; a short wide trunk on a heavy, crisp-edged gold puck.
+// Geometry: three separate, overlapping straight cones with thin, crisp, flat-bottomed
+// rims; a wavy outer layer around the middle of each tier; a sharp tip with a puffy
+// star floating just above it; satin baubles; a short trunk on a brushed gold puck.
 // Narrow perspective camera (or a parallel one), still scene: drawn once and on resize.
 // Fake ambient occlusion darkens the creases under each overhang and wavy edge.
 import * as THREE from "./vendor/three-0.187.0.min.js";
@@ -62,7 +62,7 @@ function buildStudio() {
 // ======================================================================
 // Settings (geometry)
 // ======================================================================
-const CAMERA_TILT_DEG = 0;   // 0 = perfectly level front view; a few degrees shows the floor shadow
+const CAMERA_TILT_DEG = 3;   // 0 = perfectly level front view; a few degrees shows the floor shadow
 const CAMERA_MODE = "parallel";     // "perspective" (slight 3D depth) or "parallel" (flat, orthographic)
 const CAMERA_FOV = 28;              // perspective only: narrow, like a long studio lens
 
@@ -82,24 +82,26 @@ const AO = {
 //   tuckTo  where a lower tier ends, hidden up inside the tier above
 //   collar  the scalloped band: at = height up the visible slope (0 rim .. 1 top), waves around, wave size
 const TIERS = [
-  { rim: 1.02, R: 2.24, H: 4.6, curve: 1.6, tuckTo: 3.25, collar: { at: 0.42, waves: 10, wave: 0.07 } },
-  { rim: 2.9,  R: 1.71, H: 3.3, curve: 1.6, tuckTo: 4.8,  collar: { at: 0.45, waves: 8,  wave: 0.065 } },
-  { rim: 4.45, R: 1.21, H: 1.88, curve: 1.4, collar: { at: 0.45, waves: 6, wave: 0.06 } },
+  { rim: 1.05, R: 2.24, H: 3.95, curve: 1, tuckTo: 3.3, collar: { at: 0.45, waves: 13, wave: 0.07 } },
+  { rim: 2.92, R: 1.72, H: 2.95, curve: 1, tuckTo: 4.85, collar: { at: 0.48, waves: 11, wave: 0.065 } },
+  { rim: 4.5,  R: 1.22, H: 1.86, curve: 1, collar: { at: 0.48, waves: 9, wave: 0.055 } },
 ];
-const RIM = { round: 0.12 };  // radius of the one smooth curve that rolls each slope over into its flat underside
-const COLLAR = { thick: 0.12, edge: 0.022 };  // how far the wavy layer stands proud, and the rounding of its edge
+const RIM = { round: 0.045 };  // radius of the one smooth curve that rolls each slope over into its flat underside
+const COLLAR = { thick: 0.07, edge: 0.018 };  // how far the wavy layer stands proud, and the rounding of its edge
 
 const PUCK = { r: 1.9, h: 0.5, chamfer: 0.07, round: 0.02 };
-const TRUNK = { r: 0.48, top: 1.2 };
-const STAR = { outer: 0.29, inner: 0.135 };
+const TRUNK = { r: 0.46, top: 1.2 };
+const STAR = { outer: 0.31, inner: 0.2, thick: 0.1, gap: 0.14 };  // gap: space between the tip and the star
 
 const COLORS = {
   sheen: 0x3d8e8c,     // soft velvety glow along rims and curves
-  gold: 0xd4af37,
-  brass: 0xc5a059,
-  pedestal: 0xc59b43,  // warm antique gold base
-  silver: 0xdfe3e6,
-  crimson: 0x7d0f1a,
+  foliage: 0x004548,   // deep blue-teal (bluer than it looks: the warm lights pull it toward green)
+  gold: 0xe0b44c,      // star
+  brass: 0x5e3f14,     // trunk: dark bronze
+  pedestal: 0x9c7a45,  // brushed bronze-gold base
+  silver: 0xd9dcde,
+  baubleGold: 0xc89b45,
+  crimson: 0x8a1b22,
 };
 
 // ======================================================================
@@ -134,7 +136,7 @@ aimCamera(24);
 // ======================================================================
 // Key: warm white, from the top-left-front, casting the soft shadows
 const key = new THREE.DirectionalLight(0xfff2de, 3.0);
-key.position.set(-7, 8, 5);   // from the left side, front and above
+key.position.set(-9, 12, 4);  // from the left, front and high: soft, level shadows under each tier
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
 Object.assign(key.shadow.camera, { left: -4, right: 12, top: 8.2, bottom: -2.5, near: 1, far: 40 }); // wide enough for the floor shadow
@@ -145,7 +147,7 @@ key.shadow.blurSamples = 16;
 scene.add(key);
 
 // Front fill: brightens the front-facing surfaces while the crevices under the tiers stay dark
-const fill = new THREE.DirectionalLight(0xffffff, 1.3);
+const fill = new THREE.DirectionalLight(0xffffff, 0.6);
 fill.position.set(5, 4, 6);
 scene.add(fill);
 
@@ -189,35 +191,31 @@ scene.add(floor);
 // ======================================================================
 // Materials
 // ======================================================================
-// Smooth, injection-moulded premium plastic. It has its own copy of the studio map:
-// Three.js would otherwise replace envMapIntensity with the scene-wide value used for the gold parts.
+// Soft satin finish: broad, gentle highlights, no glossy coat. It has its own copy of the
+// studio map: Three.js would otherwise replace envMapIntensity with the scene-wide value.
 const foliageMat = new THREE.MeshPhysicalMaterial({
-  color: 0x075b50,
-
-  metalness: 0.03,
-  roughness: 0.30,
-
-  clearcoat: 0.55,
-  clearcoatRoughness: 0.25,
-
-  sheen: 0.08,
-  sheenRoughness: 0.5,
-  sheenColor: 0x3d8e8c,
-
+  color: COLORS.foliage,
+  metalness: 0.0,
+  roughness: 0.6,
+  clearcoat: 0.05,
+  clearcoatRoughness: 0.6,
+  sheen: 0.2,
+  sheenRoughness: 0.7,
+  sheenColor: COLORS.sheen,
   envMap: scene.environment,
   envMapIntensity: 0.35,
-
   vertexColors: true,        // carries the fake ambient occlusion
 });
-const goldMat = new THREE.MeshStandardMaterial({ color: COLORS.gold, metalness: 0.9, roughness: 0.25 });
-// Pedestal: warm brushed gold; the studio reflections give its dark-to-bright sweep
-const pedestalMat = new THREE.MeshStandardMaterial({ color: COLORS.pedestal, metalness: 0.9, roughness: 0.28 });
-const brassMat = new THREE.MeshStandardMaterial({ color: COLORS.brass, metalness: 0.9, roughness: 0.3 });
+// Brushed, satin gold: soft gradients rather than mirror-sharp reflections
+const goldMat = new THREE.MeshStandardMaterial({ color: COLORS.gold, metalness: 0.75, roughness: 0.4 });
+const pedestalMat = new THREE.MeshStandardMaterial({ color: COLORS.pedestal, metalness: 0.9, roughness: 0.45 });
+const brassMat = new THREE.MeshStandardMaterial({ color: COLORS.brass, metalness: 0.9, roughness: 0.45 });
+// Satin baubles
 const ORNAMENT_MATS = {
-  silver: new THREE.MeshStandardMaterial({ color: COLORS.silver, metalness: 0.85, roughness: 0.15 }),
-  gold: new THREE.MeshStandardMaterial({ color: COLORS.brass, metalness: 0.85, roughness: 0.17 }),
+  silver: new THREE.MeshStandardMaterial({ color: COLORS.silver, metalness: 0.8, roughness: 0.35 }),
+  gold: new THREE.MeshStandardMaterial({ color: COLORS.baubleGold, metalness: 0.85, roughness: 0.35 }),
   crimson: new THREE.MeshPhysicalMaterial({
-    color: COLORS.crimson, metalness: 0.3, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08,
+    color: COLORS.crimson, metalness: 0.1, roughness: 0.35, clearcoat: 0.3, clearcoatRoughness: 0.4,
   }),
 };
 
@@ -299,7 +297,7 @@ const arc = (cx, cy, rad, a0, a1, steps = 5) =>
 }
 
 // ======================================================================
-// Tiers: concave flared cones with thick, flat, bevelled rims
+// Tiers: overlapping cones with thin, crisp, flat-bottomed rims
 // ======================================================================
 // Radius of a tier's slope at height y (concave: r = R * (1 - u)^curve)
 function slopeR(t, y) {
@@ -349,6 +347,7 @@ TIERS.forEach((t, i) => {
   const yMid = yEdge + at * (visibleTop(i) - yEdge);
   const { thick, edge: rf } = COLLAR;
   const lipY = (a) => yMid + wave * Math.sin(waves * a + i * 0.9);
+  t.lipY = lipY;   // the ornaments need to know where the wavy layer is
   // The layer reaches up to the tip (top tier, thinning to nothing so the point stays sharp)
   // or up inside the tier above (lower tiers, where its top is hidden), at full thickness.
   const yCap = isTop ? yEnd : t.tuckTo;
@@ -392,31 +391,25 @@ TIERS.forEach((t, i) => {
 });
 
 // ======================================================================
-// Ornaments: [tier, angle°, where, size, finish]
-//   where >= 0: on the slope (0 = just above the rim, 1 = top of the visible slope)
-//   where = "rim": sitting on the outer edge of the rim
-// Angle 90° faces the camera; 0° is the right edge, 180° the left.
+// Ornaments: [tier, angle°, height, size, finish]
+//   Angle 90° faces the camera; 0° is the right edge, 180° the left.
+//   Height is in world units; each bauble sits partly sunk into the surface there.
 // ======================================================================
 const ORNAMENTS = [
-  [0, 160, "rim", 0.19, "gold"], [0, 18, "rim", 0.18, "crimson"],
-  [0, 118, 0.2, 0.18, "gold"], [0, 72, 0.62, 0.17, "silver"],
-  [1, 165, "rim", 0.17, "gold"], [1, 14, "rim", 0.17, "gold"],
-  [1, 128, 0.72, 0.16, "silver"], [1, 55, 0.78, 0.16, "crimson"], [1, 108, 0.18, 0.16, "gold"],
-  [2, 125, 0.35, 0.15, "silver"], [2, 30, 0.12, 0.14, "crimson"],
+  [2, 130, 5.2, 0.17, "silver"], [2, 18, 5.3, 0.16, "crimson"],
+  [1, 176, 4.1, 0.18, "silver"], [1, 40, 4.1, 0.18, "crimson"],
+  [1, 136, 3.42, 0.18, "gold"], [1, 6, 3.42, 0.18, "gold"],
+  [0, 174, 2.6, 0.18, "gold"], [0, 70, 2.45, 0.18, "silver"],
+  [0, 110, 1.72, 0.19, "gold"], [0, 3, 1.6, 0.2, "crimson"],
 ];
-const SHOW_ORNAMENTS = false;  // set to true to bring the baubles back
+const SHOW_ORNAMENTS = true;   // set to false to hide the baubles
+const SINK = 0.35;             // how much of each bauble's radius is sunk into the tree
 const ballGeo = new THREE.SphereGeometry(1, 48, 24);
-for (const [ti, deg, where, size, finish] of SHOW_ORNAMENTS ? ORNAMENTS : []) {
+for (const [ti, deg, y, size, finish] of SHOW_ORNAMENTS ? ORNAMENTS : []) {
   const t = TIERS[ti], a = THREE.MathUtils.degToRad(deg);
-  let r, y;
-  if (where === "rim") {
-    y = t.rim + RIM.round;
-    r = t.R + size * 0.55;                                  // tucked against the rim's edge
-  } else {
-    const yEdge = t.yEdge;
-    y = yEdge + 0.08 + where * (visibleTop(ti) - yEdge - 0.16);
-    r = slopeR(t, y) + size * 0.6;                          // slightly embedded in the slope
-  }
+  // Angle in the tree's own frame (the wavy layer's angle runs the other way round)
+  const onLayer = y > t.lipY(-a);
+  const r = slopeR(t, y) + (onLayer ? COLLAR.thick : 0) + size * (1 - SINK);
   const ball = solid(new THREE.Mesh(ballGeo, ORNAMENT_MATS[finish]));
   ball.scale.setScalar(size);
   ball.position.set(r * Math.cos(a), y, r * Math.sin(a));
@@ -424,23 +417,28 @@ for (const [ti, deg, where, size, finish] of SHOW_ORNAMENTS ? ORNAMENTS : []) {
 }
 
 // ======================================================================
-// Star: smaller, thick and puffy, sitting on the sharp tip
+// Star: soft and puffy, like a cushion, floating just above the sharp tip
 // ======================================================================
-const starShape = new THREE.Shape();
-for (let i = 0; i < 10; i++) {
-  const a = Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? STAR.inner : STAR.outer;
-  const x = r * Math.cos(a), y = r * Math.sin(a);
-  i ? starShape.lineTo(x, y) : starShape.moveTo(x, y);
-}
-const starGeo = new THREE.ExtrudeGeometry(starShape, {
-  depth: 0.08, bevelEnabled: true, bevelThickness: 0.1, bevelSize: 0.055, bevelSegments: 12, curveSegments: 8,
-});
-starGeo.center();
-starGeo.computeVertexNormals();
+// Built as a "pillow": for each direction round the centre, the outline radius
+// follows a rounded five-point star, and the surface bulges out front and back.
+const starGeo = (() => {
+  const { outer, inner, thick } = STAR;
+  const outline = (a) => inner + (outer - inner) * Math.pow(0.5 + 0.5 * Math.cos(5 * (a - 1.5 * Math.PI)), 1.1);
+  const rows = [];
+  for (let k = 0; k <= 20; k++) rows.push({ side: 1, t: k / 20 });     // front: centre to edge
+  for (let k = 19; k >= 0; k--) rows.push({ side: -1, t: k / 20 });    // back: edge to centre
+  const geo = revolveGrid(rows.length, (a, ri) => {
+    const { side, t } = rows[ri], rho = Math.sin((t * Math.PI) / 2);
+    return { r: rho * outline(a), y: side * thick * Math.pow(1 - rho * rho, 0.45) };
+  }, 200);
+  geo.rotateX(Math.PI / 2);   // turn the pillow to face the camera
+  return geo;
+})();
 const star = solid(new THREE.Mesh(starGeo, goldMat));
 {
   const top = TIERS[TIERS.length - 1], tipY = top.yEdge + top.H;
-  star.position.y = tipY + STAR.inner + 0.04;   // the tip sits in the notch between the two lower points
+  // The two lower points reach about 0.8 × outer below the centre
+  star.position.y = tipY + STAR.gap + STAR.outer * 0.8;
 }
 tree.add(star);
 
