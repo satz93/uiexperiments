@@ -500,6 +500,21 @@ function render() {
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);
   document.getElementById("loading")?.remove();
+  publishSnowLedges(w, h);
+}
+
+// Tell snow.js where the pedestal's top is on screen, either side of the trunk,
+// so falling snow can settle there.
+function publishSnowLedges(w, h) {
+  const toScreen = (x) => {
+    const p = new THREE.Vector3(x, PUCK.h, 0).project(camera);
+    return { x: (p.x + 1) / 2 * w, y: (1 - p.y) / 2 * h };
+  };
+  const edge = PUCK.r - PUCK.chamfer, inner = TRUNK.r + 0.05;
+  window.snowLedges = [[-edge, -inner], [inner, edge]].map(([a, b], i) => {
+    const p = toScreen(a), q = toScreen(b);
+    return { id: "pedestal" + i, left: p.x, top: p.y, width: q.x - p.x };
+  });
 }
 new ResizeObserver(render).observe(canvas);
 render();
