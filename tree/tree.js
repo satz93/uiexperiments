@@ -470,9 +470,9 @@ const LIGHTS = {
   perTier: 2, seed: 7,
   socket: { r: 0.032, len: 0.065, color: 0xf2a531 },
   bulb: { r: 0.05, len: 0.15 },
-  colors: [0xff3020, 0x52e23c, 0xffd27a],   // red, green, warm clear: cycled along the tree
-  glow: 0.18, reach: 0.75,                  // light each bulb throws on the tree round it (kept dimmer than the bulb)
-  extra: { tier: 0, color: 0xffb300 },      // one more, yellow, between the two on the bottom tier
+  colors: [0xff3020, 0xffcf6a],             // red and soft warm yellow, alternating along the tree
+  glow: 0.36, reach: 0.9, lift: 0.14,      // light each bulb throws on the tree, centred behind it (kept dimmer than the bulb)
+  extra: { tier: 0 },                       // one more bulb, between the two on the bottom tier
 };
 // Each strand keeps to one side of its tier's wavy ridge, never crossing it: top tier
 // below the ridge, middle and bottom tiers above it. tilt (share of the tier's visible
@@ -523,7 +523,7 @@ const WIRE_COILS = [
     color: c, emissive: c, emissiveIntensity: 0.85, roughness: 0.12, metalness: 0,
     clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.92,
   });
-  const bulbMats = LIGHTS.colors.map(bulbMat), extraMat = bulbMat(LIGHTS.extra.color);
+  const bulbMats = LIGHTS.colors.map(bulbMat);
   const UP = new THREE.Vector3(0, 1, 0);
   function addLights(pts, tier) {
     const t = TIERS[tier], n = pts.length - 1, len = Math.hypot(t.H, t.Rs);
@@ -570,19 +570,26 @@ const WIRE_COILS = [
       bulb.position.copy(anchor).addScaledVector(down, SO.len - SO.r * 0.6 - 0.004);
       tree.add(bulb);
       const glow = new THREE.PointLight(color, LIGHTS.glow, LIGHTS.reach, 2);   // its light on the tree
-      glow.position.copy(anchor).addScaledVector(down, SO.len + BU.len * 0.45).addScaledVector(normal, 0.02);
+      // Put the light just off the surface straight behind the bulb (as seen from the camera),
+      // so its glow is centred on the bulb even where the tree turns away near the edges
+      const c = anchor.clone().addScaledVector(down, SO.len + BU.len * 0.45), R = slopeR(t, c.y);
+      if (R > Math.abs(c.x)) {
+        const s = new THREE.Vector3(c.x, c.y, Math.sqrt(R * R - c.x * c.x));
+        const nS = new THREE.Vector3(s.x, 0, s.z).normalize().multiplyScalar(t.H / len).add(new THREE.Vector3(0, t.Rs / len, 0));
+        glow.position.copy(s).addScaledVector(nS, LIGHTS.lift);
+      } else glow.position.copy(c).addScaledVector(normal, 0.02);
       tree.add(glow);
     };
-    for (const k of picked) {
-      add(k, LIGHTS.colors[lightCount % LIGHTS.colors.length], bulbMats[lightCount % bulbMats.length]);
-      lightCount++;
-    }
-    // The extra yellow one: the free spot nearest halfway between the two
+    // The extra one: the free spot nearest halfway between the two
     if (tier === LIGHTS.extra.tier && picked.length === 2) {
       const mid = (picked[0] + picked[1]) / 2;
       const k = ok.filter((j) => picked.every((i) => Math.abs(i - j) > n * 0.05))
         .sort((x, y) => Math.abs(x - mid) - Math.abs(y - mid))[0];
-      if (k !== undefined) add(k, LIGHTS.extra.color, extraMat);
+      if (k !== undefined) picked.push(k);
+    }
+    for (const k of picked.sort((x, y) => x - y)) {               // colours alternate along the strand
+      add(k, LIGHTS.colors[lightCount % LIGHTS.colors.length], bulbMats[lightCount % bulbMats.length]);
+      lightCount++;
     }
   }
 
