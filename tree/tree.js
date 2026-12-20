@@ -19,9 +19,9 @@ const CAMERA_FOV = 28;              // perspective only: narrow, like a long stu
 // Fake ambient occlusion: darkening painted into the tree's surface where light can't reach.
 //   strength 0 = none, 1 = black; reach = how far the darkening fades out, in world units
 const AO = {
-  overhang: { strength: 0.6, reach: 0.9 },   // top of each lower tier, tucked under the tier above
-  lip: { strength: 0.5, reach: 0.3 },        // the cone just under each wavy edge
-  underside: { strength: 0.55 },             // flat bottom of each tier, darker toward the trunk
+  overhang: { strength: 0.35, reach: 0.7 },   // top of each lower tier, tucked under the tier above
+  lip: { strength: 0.25, reach: 0.25 },        // the cone just under each wavy edge
+  underside: { strength: 0.35 },             // flat bottom of each tier, darker toward the trunk
 };
 
 // Three tiers, bottom first. Each is a flared cone:
