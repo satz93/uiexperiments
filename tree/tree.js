@@ -463,9 +463,16 @@ for (const [ti, deg, y, baseSize, finish] of SHOW_ORNAMENTS ? ORNAMENTS : []) {
 // Per tier: from/to = heights where the coil starts and ends (share of the tier's visible
 // height, from its rim), start = angle where it begins (180-360° is the back), turns = wraps.
 // These keep every coil clear of the baubles, above the rim and below the tier above.
-const WIRE = { r: 0.032, gap: 0.006 };
-// Small round lights on each wire, at spots picked at random (seeded, so every load matches)
-const LIGHTS = { perTier: 2, r: 0.06, color: 0xffa83a, glow: 0.45, seed: 7 };
+const WIRE = { r: 0.022, gap: 0.006 };
+// Old-style string lights on each wire: a little clip round the wire, and a teardrop bulb
+// hanging from it down the slope. Spots are picked at random (seeded, so every load matches).
+const LIGHTS = {
+  perTier: 2, seed: 7,
+  socket: { r: 0.032, len: 0.065, color: 0xf2a531 },
+  bulb: { r: 0.05, len: 0.15 },
+  colors: [0xff3020, 0x52e23c, 0xffd27a],   // red, green, warm clear: cycled along the tree
+  glow: 0.35, reach: 0.9,                   // light each bulb throws on the tree round it
+};
 // Each strand keeps to one side of its tier's wavy ridge, never crossing it: top tier
 // below the ridge, middle and bottom tiers above it. tilt (share of the tier's visible
 // height) lifts the right-hand side and drops the left, so the strand slants more across the front.
@@ -492,50 +499,77 @@ const WIRE_COILS = [
   });
   const capGeo = new THREE.SphereGeometry(WIRE.r, 12, 8);
 
-  // Lights: a small glowing bulb sitting on the wire, with a soft halo round it
-  let seed = LIGHTS.seed;
+  // Lights: a clip round the wire and a glowing glass bulb hanging from it, down the slope.
+  // Each bulb also carries a small point light, so its glow falls on the tree round it.
+  let seed = LIGHTS.seed, lightCount = 0;
   const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-  const bulbGeo = new THREE.SphereGeometry(LIGHTS.r, 24, 16);
-  const bulbMat = new THREE.MeshStandardMaterial({
-    color: LIGHTS.color, emissive: LIGHTS.color, emissiveIntensity: 1.6, roughness: 0.3,
-  });
-  const halo = (() => {
-    const c = document.createElement("canvas");
-    c.width = c.height = 64;
-    const g = c.getContext("2d"), grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    grad.addColorStop(0, "rgba(255, 190, 90, 0.85)");
-    grad.addColorStop(0.3, "rgba(255, 160, 60, 0.3)");
-    grad.addColorStop(1, "rgba(255, 140, 40, 0)");
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 64, 64);
-    return new THREE.CanvasTexture(c);
+  const { socket: SO, bulb: BU } = LIGHTS;
+  const socketGeo = new THREE.CylinderGeometry(SO.r, SO.r * 1.08, SO.len, 24);
+  const socketMat = new THREE.MeshStandardMaterial({ color: SO.color, roughness: 0.55, metalness: 0 });
+  // Teardrop (C7-style) bulb along +y: narrow neck at y = 0, round belly, soft point at the end
+  const bulbGeo = (() => {
+    const neck = SO.r * 0.85, pts = [];
+    for (let k = 24; k >= 0; k--) {                 // tip to neck, like the other lathed parts
+      const s = k / 24;
+      const r = s < 0.4
+        ? neck + (BU.r - neck) * Math.sin((s / 0.4) * Math.PI / 2)
+        : BU.r * Math.pow(Math.max(0, 1 - Math.pow((s - 0.4) / 0.6, 1.8)), 0.62);
+      pts.push({ r, y: s * BU.len });
+    }
+    return lathe(pts, 48);
   })();
-  const haloMat = new THREE.SpriteMaterial({ map: halo, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+  const bulbMats = LIGHTS.colors.map((c) => new THREE.MeshPhysicalMaterial({
+    color: c, emissive: c, emissiveIntensity: 0.75, roughness: 0.12, metalness: 0,
+    clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.92,
+  }));
+  const UP = new THREE.Vector3(0, 1, 0);
   function addLights(pts, tier) {
-    const n = pts.length - 1;
-    // Spots on the side facing the camera, away from the ends and clear of the baubles
+    const t = TIERS[tier], n = pts.length - 1, len = Math.hypot(t.H, t.Rs);
+    const drop = (SO.len + BU.len) * (t.H / len) + 0.05;   // how far below the wire a bulb reaches
+    // Where a bulb would sit for wire point k: anchor on the outside of the wire, pointing down the slope
+    const place = (k) => {
+      const p = pts[k], out = new THREE.Vector3(p.x, 0, p.z).normalize();
+      const normal = out.clone().multiplyScalar(t.H / len).add(new THREE.Vector3(0, t.Rs / len, 0));
+      const down = out.clone().multiplyScalar(t.Rs / len).add(new THREE.Vector3(0, -t.H / len, 0));
+      const anchor = p.clone().addScaledVector(normal, BU.r + 0.012 - WIRE.r - WIRE.gap);
+      return { p, normal, down, anchor };
+    };
+    // Spots on the side facing the camera, away from the ends, clear of the baubles,
+    // and with room below for the bulb before the wavy ridge
     const ok = [];
     pts.forEach((p, k) => {
       const r = Math.hypot(p.x, p.z);
-      if (k < n * 0.08 || k > n * 0.92 || p.z < r * 0.55) return;         // within ~55° of the front
-      if (baubles.some((b) => p.distanceTo(b.c) < b.size + LIGHTS.r + 0.08)) return;
+      if (k < n * 0.08 || k > n * 0.92 || p.z < r * 0.55) return;
+      const { anchor, down } = place(k);
+      const tip = anchor.clone().addScaledVector(down, SO.len + BU.len);
+      const midB = anchor.clone().addScaledVector(down, SO.len + BU.len * 0.5);
+      if (baubles.some((b) => [anchor, midB, tip].some((q) => q.distanceTo(b.c) < b.size + BU.r + 0.03))) return;
+      const lip = t.lipY(Math.atan2(p.z, p.x));
+      if (p.y > lip && p.y - drop < lip + COLLAR.edge + 0.02) return;   // ridge right under it
+      if (p.y - drop < t.yEdge + 0.03) return;                          // would hang off the rim
       ok.push(k);
     });
     const picked = [];
-    for (let tries = 0; tries < 200 && picked.length < LIGHTS.perTier && ok.length; tries++) {
+    for (let tries = 0; tries < 300 && picked.length < LIGHTS.perTier && ok.length; tries++) {
       const k = ok[Math.floor(random() * ok.length)];
       if (picked.every((j) => Math.abs(j - k) > n * 0.12)) picked.push(k);   // keep them apart
     }
-    for (const k of picked) {
-      const p = pts[k], out = new THREE.Vector3(p.x, 0, p.z).normalize();
-      const pos = p.clone().addScaledVector(out, WIRE.r * 0.7);             // sitting on the wire
-      const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+    for (const k of picked.sort((x, y) => x - y)) {
+      const { normal, down, anchor } = place(k);
+      const turn = new THREE.Quaternion().setFromUnitVectors(UP, down);
+      const color = LIGHTS.colors[lightCount % LIGHTS.colors.length], mat = bulbMats[lightCount % bulbMats.length];
+      lightCount++;
+      const socket = solid(new THREE.Mesh(socketGeo, socketMat));       // clip round the wire
+      socket.quaternion.copy(turn);
+      socket.position.copy(anchor).addScaledVector(down, SO.len * 0.5 - SO.r * 0.6);
+      tree.add(socket);
+      const bulb = new THREE.Mesh(bulbGeo, mat);                          // glass bulb below it
       bulb.castShadow = true;
-      bulb.position.copy(pos);
+      bulb.quaternion.copy(turn);
+      bulb.position.copy(anchor).addScaledVector(down, SO.len - SO.r * 0.6 - 0.004);
       tree.add(bulb);
-      const glow = new THREE.Sprite(haloMat);
-      glow.scale.setScalar(LIGHTS.glow);
-      glow.position.copy(pos);
+      const glow = new THREE.PointLight(color, LIGHTS.glow, LIGHTS.reach, 2);   // its light on the tree
+      glow.position.copy(anchor).addScaledVector(down, SO.len + BU.len * 0.45).addScaledVector(normal, 0.02);
       tree.add(glow);
     }
   }
