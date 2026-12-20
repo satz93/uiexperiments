@@ -93,7 +93,9 @@ const COLLAR = { thick: 0.07, edge: 0.018 };  // how far the wavy layer stands p
 
 const PUCK = { r: 1.9, h: 0.5, chamfer: 0.07, round: 0.02 };
 const TRUNK = { r: 0.46, top: 1.2 };
-const STAR = { outer: 0.31, inner: 0.2, thick: 0.1, gap: 0.04 };  // gap: space between the tip and the star
+const STAR = { outer: 0.31, inner: 0.2, thick: 0.1 };
+// Gold cone the star stands on: slipped over the tree's tip like a sleeve
+const TOPPER = { base: 0.12, top: 0.034, above: 0.11, round: 0.012 };  // radii; height above the tip
 
 const COLORS = {
   sheen: 0x3d8e8c,     // soft velvety glow along rims and curves
@@ -474,8 +476,20 @@ const starGeo = (() => {
 const star = solid(new THREE.Mesh(starGeo, goldMat));
 {
   const top = TIERS[TIERS.length - 1], tipY = top.yEdge + top.H;
-  // The two lower points reach about 0.8 × outer below the centre
-  star.position.y = tipY + STAR.gap + STAR.outer * 0.8;
+  // Topper: its base sits on the slope where the tree is as wide as the cone,
+  // and it narrows to a small neck under the star
+  const { base, top: neck, above, round } = TOPPER;
+  const baseY = tipY - (base / top.Rs) * top.H;        // where the tree's slope has radius = base
+  const topY = tipY + above;
+  const profile = [                                    // top to bottom, like the other lathed parts
+    { r: 0, y: topY },
+    { r: neck, y: topY }, { r: neck, y: topY },
+    ...arc(base - round, baseY + round, round, 0.3, -Math.PI / 2, 3),   // softly rounded foot
+    { r: 0, y: baseY },
+  ];
+  tree.add(solid(new THREE.Mesh(lathe(profile, 96), goldMat)));
+  // Star: the notch between its two lower points rests on the neck
+  star.position.y = topY + STAR.inner - 0.03;
 }
 tree.add(star);
 
@@ -536,7 +550,8 @@ function publishSnowLedges(w, h) {
   for (let k = 0; k <= 400; k++) xs.push(-R0 + (2 * R0 * k) / 400);
   for (const t of TIERS) xs.push(-t.R - 1e-3, -t.R + 1e-3, t.R - 1e-3, t.R + 1e-3); // crisp steps
   xs.push(0);
-  const outline = xs.filter((x) => Math.abs(x) <= R0).sort((a, b) => a - b)
+  // (skipping the very tip, which the star's gold cone covers)
+  const outline = xs.filter((x) => Math.abs(x) <= R0 && Math.abs(x) > TOPPER.base).sort((a, b) => a - b)
     .map((x) => toScreen(x, outlineY(x)));
   // Split at near-vertical drops (where one tier steps down to the next, or the side of
   // a star point), so no snow hangs down them
@@ -545,7 +560,8 @@ function publishSnowLedges(w, h) {
     const pushPiece = () => { if (piece.length > 2) ledges.push({ id: id + n++, pts: piece, chance, max }); };
     for (let k = 1; k < pts.length; k++) {
       const [x0, y0] = pts[k - 1], [x1, y1] = pts[k];
-      if (Math.abs(y1 - y0) > 3 * Math.max(1, Math.abs(x1 - x0))) { pushPiece(); piece = []; }
+      const gap = x1 - x0 > 8;                         // a stretch left out (the tip under the gold cone)
+      if (gap || Math.abs(y1 - y0) > 3 * Math.max(1, Math.abs(x1 - x0))) { pushPiece(); piece = []; }
       piece.push(pts[k]);
     }
     pushPiece();
