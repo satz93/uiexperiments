@@ -2,7 +2,8 @@
 // Geometry: three separate, deeply flared tiers with concave slopes and thick, flat,
 // bevelled rims; a raised scalloped collar around the middle of each tier; a sharp tip
 // with a puffy star; a short wide trunk on a heavy, crisp-edged gold puck.
-// Orthographic camera (no perspective), still scene: drawn once and on resize.
+// Narrow perspective camera (or a parallel one), still scene: drawn once and on resize.
+// Fake ambient occlusion darkens the creases under each overhang and wavy edge.
 import * as THREE from "./vendor/three-0.187.0.min.js";
 
 const { RoomEnvironment } = THREE;
@@ -12,6 +13,16 @@ const smooth = (u) => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 *
 // Settings (geometry)
 // ======================================================================
 const CAMERA_TILT_DEG = 0;   // 0 = perfectly level front view; a few degrees shows the floor shadow
+const CAMERA_MODE = "perspective";  // "perspective" (slight 3D depth) or "parallel" (flat, orthographic)
+const CAMERA_FOV = 28;              // perspective only: narrow, like a long studio lens
+
+// Fake ambient occlusion: darkening painted into the tree's surface where light can't reach.
+//   strength 0 = none, 1 = black; reach = how far the darkening fades out, in world units
+const AO = {
+  overhang: { strength: 0.6, reach: 0.9 },   // top of each lower tier, tucked under the tier above
+  lip: { strength: 0.5, reach: 0.3 },        // the cone just under each wavy edge
+  underside: { strength: 0.55 },             // flat bottom of each tier, darker toward the trunk
+};
 
 // Three tiers, bottom first. Each is a flared cone:
 //   rim     height of the flat bottom of the rim
@@ -59,12 +70,15 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; // sof
 scene.environmentIntensity = 0.45;
 
 const CENTER_Y = 3.6;   // middle of the tree, puck to star
-const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
-{
-  const tilt = THREE.MathUtils.degToRad(CAMERA_TILT_DEG), dist = 24;
+const camera = CAMERA_MODE === "parallel"
+  ? new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100)
+  : new THREE.PerspectiveCamera(CAMERA_FOV, 1, 0.1, 200);
+function aimCamera(dist) {
+  const tilt = THREE.MathUtils.degToRad(CAMERA_TILT_DEG);
   camera.position.set(0, CENTER_Y + Math.sin(tilt) * dist, Math.cos(tilt) * dist);
   camera.lookAt(0, CENTER_Y, 0);
 }
+aimCamera(24);
 
 // ======================================================================
 // Lighting
@@ -139,6 +153,7 @@ const foliageMat = new THREE.MeshPhysicalMaterial({
   // envMapIntensity with the scene-wide value used for the gold parts.
   envMap: scene.environment,
   envMapIntensity: 0.3,
+  vertexColors: true,        // carries the fake ambient occlusion
 });
 const goldMat = new THREE.MeshStandardMaterial({ color: COLORS.gold, metalness: 0.9, roughness: 0.25 });
 // Pedestal: warm brushed gold; the studio reflections give its dark-to-bright sweep
@@ -154,6 +169,15 @@ const ORNAMENT_MATS = {
 
 const tree = new THREE.Group();
 scene.add(tree);
+// Store a brightness per vertex as its colour; the material multiplies its colour by it
+function paintAO(geo, shade) {
+  const p = geo.attributes.position, col = new Float32Array(p.count * 3);
+  for (let v = 0; v < p.count; v++) {
+    const f = shade(p.getX(v), p.getY(v), p.getZ(v));
+    col[v * 3] = col[v * 3 + 1] = col[v * 3 + 2] = f;
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+}
 const solid = (mesh) => { mesh.castShadow = true; mesh.receiveShadow = true; return mesh; };
 
 // ======================================================================
@@ -262,7 +286,8 @@ TIERS.forEach((t, i) => {
   profile.push(...arc(cx, cy, rr, a0, -Math.PI / 2, 24).slice(1));
   profile.push({ r: Math.max(TRUNK.r + 0.02, t.R * 0.3), y: t.rim });
   profile.push({ r: 0, y: t.rim + 0.15 });
-  tree.add(solid(new THREE.Mesh(lathe(profile, 192), foliageMat)));
+  const tierGeo = lathe(profile, 192);
+  tree.add(solid(new THREE.Mesh(tierGeo, foliageMat)));
 
   // Scalloped collar: a separate outer layer laid over the upper slope, ending in a
   // thick wavy lip that stands proud of the cone below it (and casts a small shadow).
@@ -293,6 +318,23 @@ TIERS.forEach((t, i) => {
     return { r: cx + (slopeR(t, yl) - 0.004 - cx) * u, y: yl };
   }, 256);
   tree.add(solid(new THREE.Mesh(collarGeo, foliageMat)));
+
+  // Fake ambient occlusion, painted per vertex (1 = untouched, lower = darker)
+  const yUnder = isTop ? Infinity : TIERS[i + 1].rim;   // bottom of the tier above
+  const fade = (d, { strength, reach }) => (d >= reach ? 1 : 1 - strength * (1 - smooth(d / reach)));
+  const occlusion = (x, y, z, onCollar) => {
+    let f = fade(yUnder - y, AO.overhang);
+    const yl = lipY(Math.atan2(z, x));
+    if (!onCollar && y < yl + 0.01) f *= fade(yl - y, AO.lip);          // cone just under the wavy edge
+    if (onCollar && y < yl + rf) f *= 0.75;                               // underside of the wavy edge
+    if (!onCollar && y <= t.rim + 1e-4) {                                 // flat underside of the tier
+      const r = Math.hypot(x, z);
+      f *= 1 - AO.underside.strength * (1 - smooth(r / t.R));
+    }
+    return f;
+  };
+  paintAO(tierGeo, (x, y, z) => occlusion(x, y, z, false));
+  paintAO(collarGeo, (x, y, z) => occlusion(x, y, z, true));
 });
 
 // ======================================================================
@@ -351,7 +393,7 @@ tree.add(star);
 // ======================================================================
 // Fit to the screen and draw
 // ======================================================================
-const VIEW = { halfH: 3.95, halfW: 2.65 }; // space around the tree, in world units
+const VIEW = { halfH: 4.3, halfW: 2.85 }; // space around the tree, in world units
 
 function render() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -359,7 +401,13 @@ function render() {
   renderer.setSize(w, h, false);
   const aspect = w / h;
   const halfH = Math.max(VIEW.halfH, VIEW.halfW / aspect);
-  Object.assign(camera, { left: -halfH * aspect, right: halfH * aspect, top: halfH, bottom: -halfH });
+  if (camera.isOrthographicCamera) {
+    Object.assign(camera, { left: -halfH * aspect, right: halfH * aspect, top: halfH, bottom: -halfH });
+  } else {
+    // Back off until the same area fits the screen at the tree's centre
+    camera.aspect = aspect;
+    aimCamera(halfH / Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV / 2)));
+  }
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);
   document.getElementById("loading")?.remove();
