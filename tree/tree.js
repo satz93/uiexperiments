@@ -26,7 +26,7 @@ const TIERS = [
   { rim: 4.45, R: 1.21, H: 1.88, curve: 1.4, collar: { at: 0.45, waves: 6, wave: 0.06 } },
 ];
 const RIM = { round: 0.12 };  // radius of the one smooth curve that rolls each slope over into its flat underside
-const COLLAR = { band: 0.26, thick: 0.042 };  // height of the collar above its wavy edge, and how far it stands out
+const COLLAR = { thick: 0.12 };  // how far the wavy outer layer stands proud of the cone
 
 const PUCK = { r: 1.9, h: 0.5, chamfer: 0.07, round: 0.02 };
 const TRUNK = { r: 0.48, top: 1.2 };
@@ -251,20 +251,24 @@ TIERS.forEach((t, i) => {
   profile.push({ r: 0, y: t.rim + 0.15 });
   tree.add(solid(new THREE.Mesh(lathe(profile, 192), foliageMat)));
 
-  // Scalloped collar: a raised band hugging the slope, with a wavy, rounded lower lip
+  // Scalloped collar: a separate outer layer laid over the upper slope, ending in a
+  // thick wavy lip that stands proud of the cone below it (and casts a small shadow).
   const { at, waves, wave } = t.collar;
   const yMid = yEdge + at * (visibleTop(i) - yEdge);
-  const { band, thick } = COLLAR;
+  const { thick } = COLLAR;
   const lipY = (a) => yMid + wave * Math.sin(waves * a + i * 0.9);
-  // Rows: blends out of the slope at the top, stands proud, then a rounded lip back into the slope
+  // The layer reaches up to the tip (top tier, thinning to nothing so the point stays sharp)
+  // or up inside the tier above (lower tiers, where its top is hidden), at full thickness.
+  const yCap = isTop ? yEnd : t.tuckTo;
   const rows = [];
-  for (let k = 0; k <= 10; k++) rows.push({ s: k / 10, lip: false });
-  for (let k = 1; k <= 6; k++) rows.push({ s: k / 6, lip: true });
+  for (let k = 0; k <= 40; k++) rows.push({ s: k / 40, lip: false });
+  for (let k = 1; k <= 8; k++) rows.push({ s: k / 8, lip: true });
   const collarGeo = revolveGrid(rows.length, (a, ri) => {
     const row = rows[ri], yl = lipY(a);
     if (!row.lip) {
-      const y = yl + band * (1 - row.s);
-      return { r: slopeR(t, y) - 0.004 + thick * smooth(row.s * 1.6), y };
+      const y = yCap + (yl - yCap) * row.s;
+      const k = isTop ? row.s : 1;              // top tier: shell tapers to the sharp point
+      return { r: slopeR(t, y) + thick * k, y };
     }
     // Rounded lip: half-turn from the outer face, under, and back into the slope
     const ang = (row.s * Math.PI) * 0.95;
