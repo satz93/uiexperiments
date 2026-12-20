@@ -66,7 +66,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoftShadowMap was removed in
 const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; // soft studio reflections
-scene.environmentIntensity = 0.45;
+scene.environmentIntensity = 0.85;
 
 const CENTER_Y = 3.6;   // middle of the tree, puck to star
 const camera = CAMERA_MODE === "parallel"
