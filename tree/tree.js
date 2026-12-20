@@ -33,8 +33,8 @@ const TRUNK = { r: 0.48, top: 1.2 };
 const STAR = { outer: 0.29, inner: 0.135 };
 
 const COLORS = {
-  foliage: 0x154a43,   // deep pine teal
-  sheen: 0x3f7e72,     // soft velvet glow at grazing angles
+  foliage: 0x0f4f4e,   // deep pine teal (base / midtone)
+  sheen: 0x2d7473,     // muted seafoam teal: soft glow on lit edges
   gold: 0xd4af37,
   brass: 0xc5a059,
   silver: 0xdfe3e6,
