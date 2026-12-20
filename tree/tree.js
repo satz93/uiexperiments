@@ -1,146 +1,302 @@
-// A 3D Christmas tree seen straight from the front, lit like a studio product shot.
-// Stacked matte cones with wavy ridges, metallic ornaments, a gold star, trunk and pedestal.
-// The camera is orthographic (no perspective) and nothing moves: the scene is drawn
-// once, and again only when the screen size changes.
+// A 3D Christmas tree in the style of a soft studio product render:
+// plump bell-shaped foliage tiers with wavy hems, a velvety satin teal finish,
+// metallic and glossy baubles, a puffy gold star, and a thick gold puck and trunk.
+// Orthographic camera (no perspective), still scene: drawn once and on resize.
 import * as THREE from "./vendor/three-0.187.0.min.js";
 
 const { RoomEnvironment } = THREE;
+const smooth = (u) => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
 
-// ---------- Shape (world units; the floor is y = 0) ----------
-// Each tier is a cone: rim radius R at height y0, tip at y0 + h. Listed bottom first.
+// ======================================================================
+// Settings
+// ======================================================================
+const CAMERA_TILT_DEG = 5;   // 0 = perfectly level front view; a few degrees shows the floor shadow
+const APEX_Y = 5.62;         // the tip of the tree
+const ENVELOPE = 0.36;       // how fast the tree narrows toward the tip (radius per unit of height)
+
+// Foliage tiers, bottom first. Each tier's hem sits at height y; its rim flares a little
+// beyond the tree's outline; waves = bumps around the hem; the top tier runs up to the tip.
+// Four tiers plus the small apex tip on top.
 const TIERS = [
-  { R: 1.85, y0: 1.25, h: 2.4 },
-  { R: 1.5, y0: 2.5, h: 2.1 },
-  { R: 1.15, y0: 3.65, h: 1.8 },
+  { y: 1.25, flare: 0.16, waves: 9, wave: 0.07 },
+  { y: 2.12, flare: 0.15, waves: 8, wave: 0.065 },
+  { y: 2.92, flare: 0.14, waves: 7, wave: 0.058 },
+  { y: 3.66, flare: 0.13, waves: 6, wave: 0.05 },
+  { y: 4.36, flare: 0.11, waves: 5, wave: 0.042 },   // apex tip
 ];
-const PEDESTAL = { r: 1.45, h: 0.22 };
-const STAR_Y = 5.72;
-const RIDGE = { at: 0.42, wave: 0.07, waves: 8 }; // wavy ridge: height on the tier, wave size, count
+const TUCK = 0.4;            // how far each tier reaches up inside the one above
+
+const PUCK = { r: 1.32, h: 0.42, round: 0.1 };
+const TRUNK = { r: 0.42, top: 1.55, round: 0.06 };
+const STAR = { y: 5.93, outer: 0.34, inner: 0.16 };
 
 const COLORS = {
-  cone: 0x1d5e56,
-  gold: 0xd9a441,
-  silver: 0xe2e2e2,
-  ruby: 0x8e1820,
+  foliage: 0x154a43,   // deep pine teal
+  sheen: 0x3f7e72,     // soft velvet glow at grazing angles
+  gold: 0xd4af37,
+  brass: 0xc5a059,
+  silver: 0xdfe3e6,
+  crimson: 0x7d0f1a,
 };
 
-// ---------- Renderer and scene ----------
+// ======================================================================
+// Renderer, scene, camera
+// ======================================================================
 const canvas = document.getElementById("scene");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoftShadowMap was removed in this Three.js; blur via shadow.radius
 
 const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; // studio reflections
-scene.environmentIntensity = 0.6;
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; // soft studio reflections
+scene.environmentIntensity = 0.45;
 
-// Flat front view: orthographic camera at the tree's mid-height, looking straight at it
-const CENTER_Y = 3.0;   // middle of pedestal-to-star
+const CENTER_Y = 3.05;
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
-camera.position.set(0, CENTER_Y, 20);
-camera.lookAt(0, CENTER_Y, 0);
+{
+  const tilt = THREE.MathUtils.degToRad(CAMERA_TILT_DEG), dist = 24;
+  camera.position.set(0, CENTER_Y + Math.sin(tilt) * dist, Math.cos(tilt) * dist);
+  camera.lookAt(0, CENTER_Y, 0);
+}
 
-// Soft key light from the upper left and in front; a red bounce from the backdrop
-const key = new THREE.DirectionalLight(0xfff0e0, 2.4);
-key.position.set(-4, 8, 10);
+// ======================================================================
+// Lighting
+// ======================================================================
+// Key: warm, from the top-left-front, casting the soft shadows
+const key = new THREE.DirectionalLight(0xffe6c8, 3.0);
+key.position.set(-4.5, 12, 7);
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
-Object.assign(key.shadow.camera, { left: -4, right: 4, top: 7, bottom: -1, near: 1, far: 30 });
-key.shadow.bias = -0.0005;
-key.shadow.normalBias = 0.02;
-key.shadow.radius = 4;
+Object.assign(key.shadow.camera, { left: -4, right: 8, top: 7.5, bottom: -2.5, near: 1, far: 40 }); // wide enough for the floor shadow
+key.shadow.bias = -0.0004;
+key.shadow.normalBias = 0.025;
+key.shadow.radius = 6;
+key.shadow.blurSamples = 16;
 scene.add(key);
-scene.add(new THREE.HemisphereLight(0xffd9d2, 0x4a0b12, 0.45));
 
-// ---------- Materials ----------
-const coneMat = new THREE.MeshStandardMaterial({ color: COLORS.cone, roughness: 0.72 });
-const gold = new THREE.MeshStandardMaterial({ color: COLORS.gold, roughness: 0.28, metalness: 1 });
-const goldSatin = new THREE.MeshStandardMaterial({ color: COLORS.gold, roughness: 0.38, metalness: 1 });
-const silver = new THREE.MeshStandardMaterial({ color: COLORS.silver, roughness: 0.2, metalness: 1 });
-const ruby = new THREE.MeshStandardMaterial({ color: COLORS.ruby, roughness: 0.3, metalness: 0.65 });
+// Fill: soft, from the bottom-right, lifts the dark crevices under each tier
+const fill = new THREE.DirectionalLight(0xffcfc4, 0.7);
+fill.position.set(5, -1.5, 6);
+scene.add(fill);
+
+// Rim: from behind and above, a gentle halo that separates the tree from the red backdrop
+const rim = new THREE.DirectionalLight(0xffe2d2, 1.8);
+rim.position.set(2.5, 8, -9);
+scene.add(rim);
+
+// Warm ambient so nothing goes muddy
+scene.add(new THREE.AmbientLight(0xffe2d6, 0.6));
+
+// Floor that only shows the shadow
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({ opacity: 0.2 }));
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+// Soft contact shadow right under the base, like a studio render's ambient occlusion
+{
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d"), grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  grad.addColorStop(0, "rgba(0,0,0,0.55)");
+  grad.addColorStop(0.55, "rgba(0,0,0,0.3)");
+  grad.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 256);
+  const blob = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.9, 3.9),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }),
+  );
+  blob.rotation.x = -Math.PI / 2;
+  blob.position.y = 0.002;
+  scene.add(blob);
+}
+
+// ======================================================================
+// Materials
+// ======================================================================
+const foliageMat = new THREE.MeshPhysicalMaterial({
+  color: COLORS.foliage,
+  roughness: 0.78,
+  metalness: 0.06,
+  sheen: 0.4,               // velvety light falloff at the edges
+  sheenRoughness: 0.8,
+  sheenColor: COLORS.sheen,
+});
+const goldMat = new THREE.MeshStandardMaterial({ color: COLORS.gold, metalness: 0.9, roughness: 0.25 });
+const brassMat = new THREE.MeshStandardMaterial({ color: COLORS.brass, metalness: 0.9, roughness: 0.3 });
+const ORNAMENT_MATS = {
+  silver: new THREE.MeshStandardMaterial({ color: COLORS.silver, metalness: 0.85, roughness: 0.15 }),
+  gold: new THREE.MeshStandardMaterial({ color: COLORS.brass, metalness: 0.85, roughness: 0.17 }),
+  crimson: new THREE.MeshPhysicalMaterial({
+    color: COLORS.crimson, metalness: 0.3, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08,
+  }),
+};
 
 const tree = new THREE.Group();
 scene.add(tree);
 const solid = (mesh) => { mesh.castShadow = true; mesh.receiveShadow = true; return mesh; };
 
-// ---------- Pedestal and trunk ----------
-const pedestalProfile = [
-  [0, 0], [PEDESTAL.r - 0.05, 0], [PEDESTAL.r, 0.03], [PEDESTAL.r, PEDESTAL.h - 0.03],
-  [PEDESTAL.r - 0.03, PEDESTAL.h], [0, PEDESTAL.h],
-].map(([x, y]) => new THREE.Vector2(x, y));
-tree.add(solid(new THREE.Mesh(new THREE.LatheGeometry(pedestalProfile, 96), gold)));
-
-const trunkH = TIERS[0].y0 + 0.1 - PEDESTAL.h;
-const trunk = solid(new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.32, trunkH, 48), goldSatin));
-trunk.position.y = PEDESTAL.h + trunkH / 2;
-tree.add(trunk);
-
-// ---------- Tiers ----------
-const radiusAt = (t, y) => t.R * (1 - (y - t.y0) / t.h); // cone surface radius at height y
-
-TIERS.forEach((t) => {
-  // Profile: underside, a softly rounded rim, the slope, a rounded tip
-  const pts = [[0, t.y0 + 0.14], [t.R * 0.9, t.y0 + 0.01], [t.R - 0.01, t.y0], [t.R + 0.012, t.y0 + 0.025]];
-  for (let i = 1; i <= 10; i++) {
-    const y = t.y0 + 0.045 + (i / 10) * (t.h - 0.12);
-    pts.push([Math.max(0.05, radiusAt(t, y)), y]);
+// ======================================================================
+// Helpers: a smooth surface of revolution with optional waves
+// ======================================================================
+// profile: [{ r, y, w }] from top to bottom; w (0..1) is how much the hem wave moves that point.
+// waveFn(theta) returns { dy, dr } for a full-strength point.
+function revolve(profile, segments, waveFn) {
+  const cols = segments + 1, rows = profile.length;
+  const pos = new Float32Array(cols * rows * 3);
+  for (let c = 0; c < cols; c++) {
+    const a = (c / segments) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+    const wv = waveFn ? waveFn(a) : { dy: 0, dr: 0 };
+    profile.forEach((p, r) => {
+      const rad = Math.max(0, p.r + wv.dr * p.w), y = p.y + wv.dy * p.w, i = (r * cols + c) * 3;
+      pos[i] = rad * ca; pos[i + 1] = y; pos[i + 2] = rad * sa;
+    });
   }
-  pts.push([0.025, t.y0 + t.h - 0.02], [0, t.y0 + t.h]);
-  const cone = new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 128);
-  tree.add(solid(new THREE.Mesh(cone, coneMat)));
-
-  // Wavy ridge around the cone
-  const yb = t.y0 + RIDGE.at * t.h;
-  const ridgePts = [];
-  for (let i = 0; i < 160; i++) {
-    const a = (i / 160) * Math.PI * 2;
-    const y = yb + RIDGE.wave * Math.sin(RIDGE.waves * a);
-    const r = radiusAt(t, y) + 0.012;
-    ridgePts.push(new THREE.Vector3(r * Math.cos(a), y, r * Math.sin(a)));
+  const index = [];
+  for (let r = 0; r < rows - 1; r++) for (let c = 0; c < segments; c++) {
+    const a = r * cols + c, b = a + 1, d = a + cols, e = d + 1;
+    index.push(a, b, d, b, e, d);
   }
-  const ridge = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ridgePts, true), 320, 0.045, 12, true);
-  tree.add(solid(new THREE.Mesh(ridge, coneMat)));
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  // Weld the seam: average normals of the first and last column so there's no visible line
+  const n = geo.attributes.normal.array;
+  for (let r = 0; r < rows; r++) {
+    const i = (r * cols) * 3, j = (r * cols + segments) * 3;
+    for (let k = 0; k < 3; k++) { const m = (n[i + k] + n[j + k]) / 2; n[i + k] = m; n[j + k] = m; }
+  }
+  return geo;
+}
+
+// A rounded-edge cylinder profile (for the puck and trunk), from top center down to bottom center
+function roundedCylinderProfile(r, y0, y1, round, roundBottom = true) {
+  const pts = [{ r: 0, y: y1 }];
+  const arc = (cx, cy, a0, a1) => {
+    for (let i = 0; i <= 6; i++) {
+      const a = a0 + (a1 - a0) * (i / 6);
+      pts.push({ r: cx + round * Math.cos(a), y: cy + round * Math.sin(a) });
+    }
+  };
+  arc(r - round, y1 - round, Math.PI / 2, 0);                 // top edge
+  if (roundBottom) arc(r - round, y0 + round, 0, -Math.PI / 2); // bottom edge
+  else pts.push({ r, y: y0 });
+  pts.push({ r: 0, y: y0 });
+  return pts.map((p) => ({ ...p, w: 0 }));
+}
+
+// ======================================================================
+// Base: thick gold puck and a stubby brass trunk
+// ======================================================================
+tree.add(solid(new THREE.Mesh(revolve(roundedCylinderProfile(PUCK.r, 0, PUCK.h, PUCK.round), 128), goldMat)));
+tree.add(solid(new THREE.Mesh(
+  revolve(roundedCylinderProfile(TRUNK.r, PUCK.h - 0.01, TRUNK.top, TRUNK.round, false), 96), brassMat)));
+// A small rounded fillet where the trunk meets the puck
+const fillet = solid(new THREE.Mesh(new THREE.TorusGeometry(TRUNK.r + 0.01, 0.045, 16, 96), brassMat));
+fillet.rotation.x = Math.PI / 2;
+fillet.position.y = PUCK.h + 0.015;
+tree.add(fillet);
+
+// ======================================================================
+// Foliage tiers: plump bells with a rolled, wavy hem
+// ======================================================================
+const outline = (y) => ENVELOPE * (APEX_Y - y);   // the tree's overall taper
+
+const tierShapes = TIERS.map((t, i) => {
+  const isTop = i === TIERS.length - 1;
+  const R = outline(t.y) + t.flare;                // hem radius
+  const yTop = isTop ? APEX_Y : TIERS[i + 1].y + TUCK;
+  const rTop = isTop ? 0 : outline(yTop) * 0.82;   // tucked inside the tier above
+  const roll = 0.085;                              // radius of the rolled hem
+  const phase = i * 1.7;
+
+  // Body: from the top down to the hem, bowed outward like a bell
+  const body = [];
+  const N = 28;
+  const surface = (s) => {
+    // s = 0 at the top, 1 at the hem
+    const y = yTop + (t.y + roll - yTop) * s;
+    let r = rTop + (R - rTop) * Math.pow(s, 0.92);
+    r += R * 0.055 * Math.sin(Math.PI * s) * (isTop ? 0.6 : 1);           // plump bulge
+    if (isTop) r *= smooth(s / 0.06) * 0.85 + 0.15 * Math.min(1, s / 0.06); // rounded tip
+    return { r, y };
+  };
+  for (let k = 0; k <= N; k++) {
+    const s = k / N, p = surface(s);
+    body.push({ ...p, w: smooth((s - 0.35) / 0.55) });
+  }
+  // Rolled hem: curls around and tucks underneath
+  const cx = R - roll, cy = t.y + roll;
+  for (let k = 1; k <= 10; k++) {
+    const a = -(k / 10) * Math.PI * 1.05;            // from the outside, down and under
+    body.push({ r: cx + roll * Math.cos(a), y: cy + roll * Math.sin(a), w: 1 });
+  }
+  // Underside: rises inward like the inside of a bell
+  const under = [[0.82, 0.07], [0.62, 0.2], [0.42, 0.32], [0.24, 0.4]];
+  for (const [f, dy] of under) body.push({ r: (R - 2 * roll) * f, y: t.y + dy, w: smooth((f - 0.4) / 0.4) });
+
+  const waveFn = (a) => ({
+    dy: t.wave * Math.sin(t.waves * a + phase),
+    dr: t.wave * 0.45 * Math.cos(t.waves * a + phase),
+  });
+  tree.add(solid(new THREE.Mesh(revolve(body, 192, waveFn), foliageMat)));
+  return { t, R, yTop, surface, waveFn, roll };
 });
 
-// ---------- Ornaments: [angle, height along the tier (0 = rim, 1 = tip), material] ----------
-// Angle 90° (π/2) faces the camera; 0 and π sit on the left and right edges.
+// ======================================================================
+// Ornaments: nestled on the tiers, near the hems. [angle°, height on tier (0 hem .. 1 top), size, finish]
+// Angle 90° faces the camera; 0° is the right edge, 180° the left.
+// ======================================================================
 const ORNAMENTS = [
-  [[0.3, 0.18, gold], [1.4, 0.12, ruby], [2.5, 0.3, silver], [3.7, 0.15, gold], [4.8, 0.28, ruby], [5.7, 0.2, silver]],
-  [[0.9, 0.2, silver], [2.0, 0.34, gold], [3.2, 0.18, ruby], [4.3, 0.3, silver], [5.4, 0.15, gold]],
-  [[0.4, 0.34, ruby], [1.9, 0.2, silver], [3.4, 0.4, gold], [4.9, 0.25, ruby]],
+  [[38, 0.14, 0.14, "crimson"], [102, 0.3, 0.13, "gold"], [148, 0.14, 0.15, "silver"]],
+  [[28, 0.2, 0.13, "gold"], [80, 0.16, 0.14, "silver"], [135, 0.3, 0.13, "crimson"]],
+  [[52, 0.24, 0.12, "silver"], [118, 0.14, 0.13, "gold"], [160, 0.34, 0.115, "crimson"]],
+  [[66, 0.22, 0.11, "crimson"], [128, 0.3, 0.11, "silver"]],
+  [[100, 0.3, 0.1, "gold"]],
 ];
-const ballGeo = new THREE.SphereGeometry(0.13, 48, 24);
+const ballGeo = new THREE.SphereGeometry(1, 48, 24);
 ORNAMENTS.forEach((list, ti) => {
-  const t = TIERS[ti];
-  for (const [a, f, mat] of list) {
-    const y = t.y0 + f * t.h, r = radiusAt(t, y) + 0.07;
-    const ball = solid(new THREE.Mesh(ballGeo, mat));
+  const { surface, waveFn, roll } = tierShapes[ti];
+  for (const [deg, h, size, finish] of list) {
+    const a = THREE.MathUtils.degToRad(deg);
+    const s = 1 - h;                                   // surface() runs top (0) to hem (1)
+    const p = surface(s), wv = waveFn(a), w = smooth((s - 0.35) / 0.55);
+    const r = p.r + wv.dr * w + size * 0.72, y = p.y + wv.dy * w + size * 0.25 + (h < 0.15 ? roll : 0);
+    const ball = solid(new THREE.Mesh(ballGeo, ORNAMENT_MATS[finish]));
+    ball.scale.setScalar(size);
     ball.position.set(r * Math.cos(a), y, r * Math.sin(a));
     tree.add(ball);
   }
 });
 
-// ---------- Star ----------
+// ======================================================================
+// Star: puffy, rounded, satin gold
+// ======================================================================
 const starShape = new THREE.Shape();
 for (let i = 0; i < 10; i++) {
-  const a = Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 0.14 : 0.31;
+  const a = Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? STAR.inner : STAR.outer;
   const x = r * Math.cos(a), y = r * Math.sin(a);
   i ? starShape.lineTo(x, y) : starShape.moveTo(x, y);
 }
 const starGeo = new THREE.ExtrudeGeometry(starShape, {
-  depth: 0.06, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.05, bevelSegments: 5, curveSegments: 4,
+  depth: 0.04, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.065, bevelSegments: 12, curveSegments: 6,
 });
 starGeo.center();
-const star = solid(new THREE.Mesh(starGeo, gold));
-star.position.y = STAR_Y;
+starGeo.computeVertexNormals();
+const star = solid(new THREE.Mesh(starGeo, goldMat));
+star.position.y = STAR.y;
 tree.add(star);
 
-// ---------- Fit the tree to the screen and draw ----------
-const VIEW = { halfH: 3.45, halfW: 2.35 }; // space around the tree, in world units
+// ======================================================================
+// Fit to the screen and draw
+// ======================================================================
+const VIEW = { halfH: 3.6, halfW: 2.3 }; // space around the tree, in world units
 
 function render() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
