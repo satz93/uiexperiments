@@ -73,6 +73,7 @@ const AO = {
   lip: { strength: 0.25, reach: 0.25 },        // the cone just under each wavy edge
   underside: { strength: 0.35 },             // flat bottom of each tier, darker toward the trunk
   contact: { strength: 0.85, reach: 0.06 },   // the tight crease right where an edge meets the cone below it
+  bauble: { strength: 0.75, reach: 0.12 },    // the tree's surface right round each bauble
 };
 
 // Three tiers, bottom first. Each is a flared cone:
@@ -331,6 +332,7 @@ for (const t of TIERS) {
 // Top of the visible slope: the top tier's tip, or where the tier above covers it
 const visibleTop = (i) => (i === TIERS.length - 1 ? TIERS[i].yEdge + TIERS[i].H : TIERS[i + 1].rim);
 
+const foliageGeos = [];   // kept so the baubles can darken the surface round them
 TIERS.forEach((t, i) => {
   const isTop = i === TIERS.length - 1;
   const yEdge = t.yEdge;                          // where the slope meets the rounded edge
@@ -398,6 +400,7 @@ TIERS.forEach((t, i) => {
   };
   paintAO(tierGeo, (x, y, z) => occlusion(x, y, z, false));
   paintAO(collarGeo, (x, y, z) => occlusion(x, y, z, true));
+  foliageGeos.push(tierGeo, collarGeo);
 });
 
 // ======================================================================
@@ -415,6 +418,7 @@ const ORNAMENTS = [
 const SHOW_ORNAMENTS = true;   // set to false to hide the baubles
 const SINK = 0.35;             // how much of each bauble's radius is sunk into the tree
 const ballGeo = new THREE.SphereGeometry(1, 48, 24);
+const baubles = [];
 for (const [ti, deg, y, size, finish] of SHOW_ORNAMENTS ? ORNAMENTS : []) {
   const t = TIERS[ti], a = THREE.MathUtils.degToRad(deg);
   // Angle in the tree's own frame (the wavy layer's angle runs the other way round)
@@ -424,6 +428,23 @@ for (const [ti, deg, y, size, finish] of SHOW_ORNAMENTS ? ORNAMENTS : []) {
   ball.scale.setScalar(size);
   ball.position.set(r * Math.cos(a), y, r * Math.sin(a));
   tree.add(ball);
+  baubles.push({ c: ball.position.clone(), size });
+}
+// Darken the tree's surface right round each bauble, where light can't get in
+{
+  const { strength, reach } = AO.bauble, v = new THREE.Vector3();
+  for (const geo of foliageGeos) {
+    const p = geo.attributes.position, col = geo.attributes.color;
+    for (let k = 0; k < p.count; k++) {
+      v.fromBufferAttribute(p, k);
+      let f = 1;
+      for (const { c, size } of baubles) {
+        const d = v.distanceTo(c) - size;              // gap between this point and the ball
+        if (d < reach) f *= 1 - strength * (1 - smooth(Math.max(0, d) / reach));
+      }
+      if (f < 1) col.setXYZ(k, col.getX(k) * f, col.getY(k) * f, col.getZ(k) * f);
+    }
+  }
 }
 
 // ======================================================================
