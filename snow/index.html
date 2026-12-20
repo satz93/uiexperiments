@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#c8102e" />
   <title>Snow</title>
-  <meta name="claude:search" content="A phone-sized page with a red background where white snowflakes fall, drift and sway across the screen. Snow piles up into drifts at the bottom of the screen and settles on top of a card and a floating dock. A canvas snowfall animation, like a winter holiday screen effect." />
+  <meta name="claude:search" content="A phone-sized page with a red background where white snowflakes fall, drift and sway across the screen. Snow piles up into drifts at the bottom of the screen and settles on top of a card and a floating dock. Tilting the phone (or dragging sideways) blows the snow left or right. A canvas snowfall animation, like a winter holiday screen effect." />
   <style>
     :root {
       --red: #c8102e;
@@ -66,12 +66,29 @@
       pointer-events: none; /* taps go through to the page */
       z-index: 10;
     }
+
+    /* iOS asks before sharing motion sensors; this pill asks on tap */
+    #tilt {
+      position: fixed;
+      top: calc(env(safe-area-inset-top) + 16px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 11;
+      min-height: 44px;
+      padding: 0 18px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.15);
+      color: #fff;
+      font: 500 15px/1 system-ui, -apple-system, sans-serif;
+    }
+    #tilt:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   </style>
 </head>
 <body>
   <main>
     <h1>Let it snow.</h1>
-    <p>Flakes drift down, sway in the wind, and pile up on the card, the dock and the bottom of the screen.</p>
+    <p>Flakes drift down, sway in the wind, and pile up on the card, the dock and the bottom of the screen. Tilt your phone to send them left or right.</p>
     <div class="card" data-snow-ledge>
       <strong>Winter notes</strong>
       <p>Watch the top edge of this card. Snow settles here and slides off the ends once it gets deep.</p>
@@ -84,6 +101,7 @@
     <button aria-label="Profile">☺</button>
   </nav>
 
+  <button id="tilt" hidden>Tap to tilt the snow</button>
   <canvas id="snow" aria-hidden="true"></canvas>
 
   <script>
@@ -95,6 +113,8 @@
       speed: [0.6, 1.4],
       wind: [-0.3, 0.6],
       sway: 0.35,
+      tiltPush: 1.6,          // sideways speed at full tilt (~45deg)
+      tiltEase: 0.06,         // how quickly the snow follows the phone
       col: 3,                 // pile column width in px
       groundMax: 28,          // max height of the ground pile
       ledgeMax: 8,            // max snow depth on a card/dock
@@ -107,6 +127,7 @@
     const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
     let W = 0, H = 0, flakes = [], ground = [];
+    let tilt = 0, tiltTarget = 0;   // -1 (left) .. 1 (right)
     const ledges = new Map(); // element -> { cols: [] }
 
     function makeFlake(spreadAbove) {
@@ -158,6 +179,17 @@
           cols[i] -= diff * 0.25;
           cols[i - 1] += diff * 0.25;
         }
+      }
+    }
+
+    // On a tilted phone, settled snow slowly creeps downhill
+    function creep(cols) {
+      if (Math.abs(tilt) < 0.15) return;
+      const rate = 0.004 * Math.abs(tilt);
+      if (tilt > 0) {
+        for (let i = cols.length - 2; i >= 0; i--) { const m = cols[i] * rate; cols[i] -= m; cols[i + 1] += m; }
+      } else {
+        for (let i = 1; i < cols.length; i++) { const m = cols[i] * rate; cols[i] -= m; cols[i - 1] += m; }
       }
     }
 
@@ -218,14 +250,19 @@
         const prevY = f.y;
         f.phase += 0.012 * dt;
         f.y += f.speed * dt;
-        f.x += (f.wind + Math.sin(f.phase) * CONFIG.sway) * dt;
+        // Tilt pushes flakes sideways; bigger, faster flakes respond a bit more
+        f.x += (f.wind + Math.sin(f.phase) * CONFIG.sway + tilt * CONFIG.tiltPush * (0.6 + f.speed * 0.4)) * dt;
         if (f.x < -10) f.x = W + 10;
         else if (f.x > W + 10) f.x = -10;
         if (f.y > -f.r && tryLand(f, prevY)) flakes[k] = makeFlake(false);
       }
+      tilt += (tiltTarget - tilt) * CONFIG.tiltEase * dt;
+      canvas.dataset.tilt = tilt.toFixed(2); // handy for debugging
       slump(ground);
+      creep(ground);
       for (const l of ledges.values()) {
         slump(l.cols);
+        creep(l.cols);
         // A full ledge sheds a little at each end, like snow sliding off
         const last = l.cols.length - 1;
         if (l.cols[0] > CONFIG.ledgeMax * 0.6) l.cols[0] *= 0.97;
@@ -298,6 +335,52 @@
       if (document.hidden) cancelAnimationFrame(raf); else start();
     });
     start();
+
+    // ---- Tilt: gyroscope, with drag as a fallback ----
+    const clamp = (v) => Math.max(-1, Math.min(1, v));
+    let sensorLive = false;
+
+    function onOrientation(e) {
+      if (e.gamma == null) return;
+      if (!sensorLive) { sensorLive = true; tiltBtn.hidden = true; }
+      // Left/right tilt depends on how the phone is held
+      const angle = (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0;
+      let deg = e.gamma;
+      if (angle === 90) deg = -e.beta;
+      else if (angle === -90 || angle === 270) deg = e.beta;
+      else if (angle === 180) deg = -e.gamma;
+      // Small dead zone so a phone held roughly upright stays calm
+      const d = Math.abs(deg) < 4 ? 0 : deg - Math.sign(deg) * 4;
+      tiltTarget = clamp(d / 40);
+    }
+
+    const tiltBtn = document.getElementById("tilt");
+    const needsPermission = typeof DeviceOrientationEvent !== "undefined" &&
+      typeof DeviceOrientationEvent.requestPermission === "function";
+
+    if ("DeviceOrientationEvent" in window) {
+      window.addEventListener("deviceorientation", onOrientation);
+    }
+    // iOS sends nothing until asked from a tap; offer the button only if we're not getting data
+    if (needsPermission) {
+      setTimeout(() => { if (!sensorLive) tiltBtn.hidden = false; }, 1000);
+      tiltBtn.addEventListener("click", async () => {
+        try { await DeviceOrientationEvent.requestPermission(); }
+        catch (_) { /* refused, e.g. inside a sandboxed frame: drag still works */ }
+        tiltBtn.hidden = true;
+      });
+    }
+
+    // Fallback: drag sideways to tilt (desktop, or when sensors are blocked)
+    let dragX = null;
+    addEventListener("pointerdown", (e) => { if (!sensorLive && e.target !== tiltBtn) dragX = e.clientX; });
+    addEventListener("pointermove", (e) => {
+      if (dragX == null || sensorLive) return;
+      tiltTarget = clamp((e.clientX - dragX) / (W * 0.35));
+    });
+    const endDrag = () => { if (dragX != null && !sensorLive) tiltTarget = 0; dragX = null; };
+    addEventListener("pointerup", endDrag);
+    addEventListener("pointercancel", endDrag);
   })();
   </script>
 </body>
