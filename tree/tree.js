@@ -464,12 +464,13 @@ for (const [ti, deg, y, baseSize, finish] of SHOW_ORNAMENTS ? ORNAMENTS : []) {
 // height, from its rim), start = angle where it begins (180-360° is the back), turns = wraps.
 // These keep every coil clear of the baubles, above the rim and below the tier above.
 const WIRE = { r: 0.032, gap: 0.006 };
-// Each strand keeps to one side of its tier's wavy ridge, never crossing it:
-// bottom and top tiers below the ridge, middle tier above it
+// Each strand keeps to one side of its tier's wavy ridge, never crossing it: top tier
+// below the ridge, middle and bottom tiers above it. tilt (share of the tier's visible
+// height) lifts the right-hand side and drops the left, so the strand slants more across the front.
 const WIRE_COILS = [
-  { tier: 0, from: 0.34, to: 0.1, start: 350, turns: 1 },    // below the ridge
-  { tier: 1, from: 0.72, to: 0.58, start: 220, turns: 1 },   // above the ridge
-  { tier: 2, from: 0.44, to: 0.1, start: 200, turns: 1 },    // below the ridge
+  { tier: 0, from: 0.84, to: 0.77, start: 350, turns: 1, tilt: 0.08 },   // above the ridge
+  { tier: 1, from: 0.87, to: 0.71, start: 240, turns: 1, tilt: 0.08 },   // above the ridge
+  { tier: 2, from: 0.44, to: 0.1, start: 200, turns: 1, tilt: 0 },       // below the ridge
 ];
 {
   // Radius of the tree's outer surface at height y, angle a (whichever tier sticks out most)
@@ -488,12 +489,13 @@ const WIRE_COILS = [
     color: 0x0b0b0b, metalness: 0, roughness: 0.35, clearcoat: 0.4, clearcoatRoughness: 0.3,
   });
   const capGeo = new THREE.SphereGeometry(WIRE.r, 12, 8);
-  for (const { tier, from, to, start, turns } of WIRE_COILS) {
+  for (const { tier, from, to, start, turns, tilt } of WIRE_COILS) {
     const t = TIERS[tier], span = visibleTop(tier) - t.rim;
     const y0 = t.rim + from * span, y1 = t.rim + to * span, a0 = THREE.MathUtils.degToRad(start);
     const n = 1200, rs = [], ys = [], as = [];
     for (let k = 0; k <= n; k++) {
-      const u = k / n, a = a0 + u * turns * Math.PI * 2, y = y0 + (y1 - y0) * u;
+      const u = k / n, a = a0 + u * turns * Math.PI * 2;
+      const y = y0 + (y1 - y0) * u + tilt * span * Math.cos(a);    // cos(a): +1 on the right, -1 on the left
       as.push(a); ys.push(y); rs.push(surfaceR(y, a) + WIRE.r + WIRE.gap);
     }
     // Ease the radius over the wavy edge so the wire bends instead of kinking: take the
