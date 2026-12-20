@@ -22,6 +22,10 @@
     const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
     let W = 0, H = 0, flakes = [], ground = [];
+    // Flakes that just landed on the tree or pedestal: drawn where they stopped for a few
+    // seconds, then fade into the snow layer (which already holds them)
+    let resting = [];
+    const REST_FRAMES = 360, REST_FADE = 120, REST_MAX = 400;
     let tilt = 0, tiltTarget = 0;   // -1 (left) .. 1 (right)
     const ledges = new Map(); // id -> { cols, base, left, width, chance, max }
 
@@ -38,6 +42,7 @@
     }
 
     function resize() {
+      resting = [];   // their spots move when the tree is re-laid out
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const rect = canvas.getBoundingClientRect();
       W = Math.round(rect.width);
@@ -123,15 +128,21 @@
       return y0 + (y1 - y0) * u;
     }
 
-    function tryLand(f, prevY) {
+    function tryLand(f, prevX, prevY) {
       // Ledges first (pedestal, tree)
       for (const l of ledges.values()) {
         if (f.depth > l.chance || f.x < l.left || f.x > l.left + l.width) continue;
-        const pos = ((f.x - l.left) / l.width) * (l.cols.length - 1);
-        const i = Math.round(pos);
-        const k = Math.min(l.cols.length - 2, Math.floor(pos)), u = pos - k;
-        const top = l.base[k] + (l.base[k + 1] - l.base[k]) * u - l.cols[i];
-        if (prevY + f.r <= top && f.y + f.r >= top) {
+        // Compare against the surface under the flake both before and after this step:
+        // on a steep slope a flake drifting sideways would otherwise skip past the line
+        const at = (x) => {
+          const pos = Math.min(l.cols.length - 1, Math.max(0, ((x - l.left) / l.width) * (l.cols.length - 1)));
+          const k = Math.min(l.cols.length - 2, Math.floor(pos)), i = Math.round(pos);
+          return { i, top: l.base[k] + (l.base[k + 1] - l.base[k]) * (pos - k) - l.cols[i] };
+        };
+        const before = at(prevX), now = at(f.x), i = now.i;
+        if (prevY + f.r <= before.top && f.y + f.r >= now.top) {
+          resting.push({ x: f.x, y: now.top - f.r * 0.5, r: f.r, age: 0 });
+          if (resting.length > REST_MAX) resting.shift();
           deposit(l.cols, i, f.r * 1.6, l.max);
           return true;
         }
@@ -146,16 +157,18 @@
     }
 
     function update(dt) {
+      for (const s of resting) s.age += dt;
+      resting = resting.filter((s) => s.age < REST_FRAMES);
       for (let k = 0; k < flakes.length; k++) {
         const f = flakes[k];
-        const prevY = f.y;
+        const prevX = f.x, prevY = f.y;
         f.phase += 0.012 * dt;
         f.y += f.speed * dt;
         // Tilt pushes flakes sideways; bigger, faster flakes respond a bit more
         f.x += (f.wind + Math.sin(f.phase) * CONFIG.sway + tilt * CONFIG.tiltPush * (0.6 + f.speed * 0.4)) * dt;
         if (f.x < -10) f.x = W + 10;
         else if (f.x > W + 10) f.x = -10;
-        if (f.y > -f.r && tryLand(f, prevY)) flakes[k] = makeFlake(false);
+        if (f.y > -f.r && tryLand(f, prevX, prevY)) flakes[k] = makeFlake(false);
       }
       tilt += (tiltTarget - tilt) * CONFIG.tiltEase * dt;
       canvas.dataset.tilt = tilt.toFixed(2); // handy for debugging
@@ -201,6 +214,15 @@
         p.arc(f.x, f.y, f.r, 0, Math.PI * 2);
       }
       ctx.fill(p);
+
+      // Flakes resting where they landed, fading out at the end
+      for (const s of resting) {
+        ctx.globalAlpha = Math.min(1, (REST_FRAMES - s.age) / REST_FADE);
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
 
       drawPile(ground, 0, W, H);
       for (const l of ledges.values()) drawPile(l.cols, l.left, l.width, l.base.map((y) => y + 0.5));

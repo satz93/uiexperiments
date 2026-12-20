@@ -539,7 +539,7 @@ function publishSnowLedges(w, h) {
     .map((x) => toScreen(x, outlineY(x)));
   // Split at the steps where one tier drops to the next, so no snow hangs down the drop
   let piece = [outline[0]], n = 0;
-  const pushPiece = () => { if (piece.length > 2) ledges.push({ id: "outline" + n++, pts: piece, chance: 0.6, max: 10 }); };
+  const pushPiece = () => { if (piece.length > 2) ledges.push({ id: "outline" + n++, pts: piece, chance: 0.75, max: 10 }); };
   for (let k = 1; k < outline.length; k++) {
     const [x0, y0] = outline[k - 1], [x1, y1] = outline[k];
     if (Math.abs(y1 - y0) > 3 * Math.max(1, Math.abs(x1 - x0))) { pushPiece(); piece = []; }
