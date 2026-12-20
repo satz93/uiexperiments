@@ -464,6 +464,8 @@ for (const [ti, deg, y, baseSize, finish] of SHOW_ORNAMENTS ? ORNAMENTS : []) {
 // height, from its rim), start = angle where it begins (180-360° is the back), turns = wraps.
 // These keep every coil clear of the baubles, above the rim and below the tier above.
 const WIRE = { r: 0.032, gap: 0.006 };
+// Small round lights on each wire, at spots picked at random (seeded, so every load matches)
+const LIGHTS = { perTier: 2, r: 0.06, color: 0xffa83a, glow: 0.45, seed: 7 };
 // Each strand keeps to one side of its tier's wavy ridge, never crossing it: top tier
 // below the ridge, middle and bottom tiers above it. tilt (share of the tier's visible
 // height) lifts the right-hand side and drops the left, so the strand slants more across the front.
@@ -489,6 +491,55 @@ const WIRE_COILS = [
     color: 0x0b0b0b, metalness: 0, roughness: 0.35, clearcoat: 0.4, clearcoatRoughness: 0.3,
   });
   const capGeo = new THREE.SphereGeometry(WIRE.r, 12, 8);
+
+  // Lights: a small glowing bulb sitting on the wire, with a soft halo round it
+  let seed = LIGHTS.seed;
+  const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const bulbGeo = new THREE.SphereGeometry(LIGHTS.r, 24, 16);
+  const bulbMat = new THREE.MeshStandardMaterial({
+    color: LIGHTS.color, emissive: LIGHTS.color, emissiveIntensity: 1.6, roughness: 0.3,
+  });
+  const halo = (() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d"), grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, "rgba(255, 190, 90, 0.85)");
+    grad.addColorStop(0.3, "rgba(255, 160, 60, 0.3)");
+    grad.addColorStop(1, "rgba(255, 140, 40, 0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  })();
+  const haloMat = new THREE.SpriteMaterial({ map: halo, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+  function addLights(pts, tier) {
+    const n = pts.length - 1;
+    // Spots on the side facing the camera, away from the ends and clear of the baubles
+    const ok = [];
+    pts.forEach((p, k) => {
+      const r = Math.hypot(p.x, p.z);
+      if (k < n * 0.08 || k > n * 0.92 || p.z < r * 0.55) return;         // within ~55° of the front
+      if (baubles.some((b) => p.distanceTo(b.c) < b.size + LIGHTS.r + 0.08)) return;
+      ok.push(k);
+    });
+    const picked = [];
+    for (let tries = 0; tries < 200 && picked.length < LIGHTS.perTier && ok.length; tries++) {
+      const k = ok[Math.floor(random() * ok.length)];
+      if (picked.every((j) => Math.abs(j - k) > n * 0.12)) picked.push(k);   // keep them apart
+    }
+    for (const k of picked) {
+      const p = pts[k], out = new THREE.Vector3(p.x, 0, p.z).normalize();
+      const pos = p.clone().addScaledVector(out, WIRE.r * 0.7);             // sitting on the wire
+      const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+      bulb.castShadow = true;
+      bulb.position.copy(pos);
+      tree.add(bulb);
+      const glow = new THREE.Sprite(haloMat);
+      glow.scale.setScalar(LIGHTS.glow);
+      glow.position.copy(pos);
+      tree.add(glow);
+    }
+  }
+
   for (const { tier, from, to, start, turns, tilt } of WIRE_COILS) {
     const t = TIERS[tier], span = visibleTop(tier) - t.rim;
     const y0 = t.rim + from * span, y1 = t.rim + to * span, a0 = THREE.MathUtils.degToRad(start);
@@ -505,6 +556,7 @@ const WIRE_COILS = [
     const soft = wide.map((_, k) => { let sum = 0; for (let d = -W; d <= W; d++) sum += at(wide, k + d); return sum / (2 * W + 1); });
     const pts = soft.map((r, k) => new THREE.Vector3(r * Math.cos(as[k]), ys[k], r * Math.sin(as[k])));
     tree.add(solid(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 900, WIRE.r, 10, false), wireMat)));
+    addLights(pts, tier);
     for (const p of [pts[0], pts[n]]) {                               // rounded ends
       const cap = solid(new THREE.Mesh(capGeo, wireMat));
       cap.position.copy(p);
