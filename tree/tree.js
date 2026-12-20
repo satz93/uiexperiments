@@ -72,6 +72,7 @@ const AO = {
   overhang: { strength: 0.35, reach: 0.7 },   // top of each lower tier, tucked under the tier above
   lip: { strength: 0.25, reach: 0.25 },        // the cone just under each wavy edge
   underside: { strength: 0.35 },             // flat bottom of each tier, darker toward the trunk
+  contact: { strength: 0.85, reach: 0.06 },   // the tight crease right where an edge meets the cone below it
 };
 
 // Three tiers, bottom first. Each is a flared cone:
@@ -138,7 +139,7 @@ aimCamera(24);
 const key = new THREE.DirectionalLight(0xfff2de, 3.0);
 key.position.set(-9, 12, 4);  // from the left, front and high: soft, level shadows under each tier
 key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048);
+key.shadow.mapSize.set(4096, 4096);   // fine enough to place shadows right at the thin edges
 Object.assign(key.shadow.camera, { left: -4, right: 12, top: 8.2, bottom: -2.5, near: 1, far: 40 }); // wide enough for the floor shadow
 key.shadow.bias = -0.0004;
 key.shadow.normalBias = 0.006;
@@ -206,6 +207,14 @@ const foliageMat = new THREE.MeshPhysicalMaterial({
   envMapIntensity: 0.35,
   vertexColors: true,        // carries the fake ambient occlusion
 });
+// Apply the fake ambient occlusion to all of the light, not just the base colour: a real
+// crease blocks reflections and highlights too. Otherwise the shine stays bright in the
+// darkened creases and shows up as a thin grey line under each edge.
+foliageMat.onBeforeCompile = (shader) => {
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <color_fragment>", "")
+    .replace("#include <opaque_fragment>", "outgoingLight *= vColor.rgb;\n#include <opaque_fragment>");
+};
 // Brushed, satin gold: soft gradients rather than mirror-sharp reflections
 const goldMat = new THREE.MeshStandardMaterial({ color: COLORS.gold, metalness: 0.75, roughness: 0.4 });
 const pedestalMat = new THREE.MeshStandardMaterial({ color: COLORS.pedestal, metalness: 0.9, roughness: 0.45 });
@@ -329,8 +338,9 @@ TIERS.forEach((t, i) => {
   const profile = [];
   if (isTop) profile.push({ r: 0, y: yEnd }, { r: 0, y: yEnd }); // sharp point
   else profile.push({ r: 0, y: yEnd }, { r: slopeR(t, yEnd), y: yEnd });
-  for (let k = 1; k <= 48; k++) {
-    const y = yEnd + (yEdge - yEnd) * (k / 48);
+  const slopeRows = 360;   // fine rows so the painted creases stay sharp
+  for (let k = 1; k <= slopeRows; k++) {
+    const y = yEnd + (yEdge - yEnd) * (k / slopeRows);
     profile.push({ r: slopeR(t, y), y });
   }
   // Edge: one smooth arc from the slope, round the outside, to the flat underside
@@ -376,10 +386,10 @@ TIERS.forEach((t, i) => {
   const yUnder = isTop ? Infinity : TIERS[i + 1].rim;   // bottom of the tier above
   const fade = (d, { strength, reach }) => (d >= reach ? 1 : 1 - strength * (1 - smooth(d / reach)));
   const occlusion = (x, y, z, onCollar) => {
-    let f = fade(yUnder - y, AO.overhang);
+    let f = fade(yUnder - y, AO.overhang) * fade(yUnder - y, AO.contact);
     const yl = lipY(Math.atan2(z, x));
-    if (!onCollar && y < yl + 0.01) f *= fade(yl - y, AO.lip);          // cone just under the wavy edge
-    if (onCollar && y < yl + rf) f *= 0.75;                               // underside of the wavy edge
+    if (!onCollar && y < yl + 0.01) f *= fade(yl - y, AO.lip) * fade(yl - y, AO.contact); // cone just under the wavy edge
+    if (onCollar && y < yl + rf * 0.5) f *= 0.45;                         // underside of the wavy edge
     if (!onCollar && y <= t.rim + 1e-4) {                                 // flat underside of the tier
       const r = Math.hypot(x, z);
       f *= 1 - AO.underside.strength * (1 - smooth(r / t.R));
