@@ -131,13 +131,13 @@ const foliageMat = new THREE.MeshPhysicalMaterial({
   metalness: 0.12,
   clearcoat: 0.35,           // smooth ceramic/lacquer outer sheen
   clearcoatRoughness: 0.45,  // keeps the clearcoat highlight broad and diffused
-  sheen: 0.4,                // velvety glow along rims and curves
+  sheen: 0.25,               // velvety glow along rims and curves
   sheenRoughness: 0.6,
   sheenColor: COLORS.sheen,
   // Given its own copy of the studio map: Three.js would otherwise replace
   // envMapIntensity with the scene-wide value used for the gold parts.
   envMap: scene.environment,
-  envMapIntensity: 0.7,
+  envMapIntensity: 0.3,
 });
 const goldMat = new THREE.MeshStandardMaterial({ color: COLORS.gold, metalness: 0.9, roughness: 0.25 });
 const brassMat = new THREE.MeshStandardMaterial({ color: COLORS.brass, metalness: 0.9, roughness: 0.3 });
