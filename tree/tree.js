@@ -410,10 +410,10 @@ TIERS.forEach((t, i) => {
 //   Height is in world units; each bauble sits partly sunk into the surface there.
 // ======================================================================
 const ORNAMENTS = [
-  [2, 130, 5.2, 0.17, "silver"], [2, 18, 5.3, 0.16, "crimson"],
-  [1, 176, 4.1, 0.18, "silver"], [1, 40, 4.1, 0.18, "crimson"],
-  [1, 136, 3.42, 0.18, "gold"], [1, 6, 3.42, 0.18, "gold"],
-  [0, 174, 2.6, 0.18, "gold"], [0, 70, 2.45, 0.18, "silver"],
+  [2, 130, 5.2, 0.17, "silver"], [2, -25, 5.3, 0.16, "crimson"],
+  [1, 200, 4.1, 0.18, "silver"], [1, 40, 4.1, 0.18, "crimson"],
+  [1, 136, 3.42, 0.18, "gold"], [1, -20, 3.42, 0.18, "gold"],
+  [0, 200, 2.6, 0.18, "gold"], [0, 70, 2.45, 0.18, "silver"],
   [0, 110, 1.72, 0.19, "gold"], [0, -22, 1.6, 0.2, "crimson"],
 ];
 const SHOW_ORNAMENTS = true;   // set to false to hide the baubles
