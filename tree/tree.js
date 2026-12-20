@@ -6,8 +6,58 @@
 // Fake ambient occlusion darkens the creases under each overhang and wavy edge.
 import * as THREE from "./vendor/three-0.187.0.min.js";
 
-const { RoomEnvironment } = THREE;
 const smooth = (u) => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
+
+// ======================================================================
+// Studio: what every surface reflects. A dark room with large glowing softboxes,
+// built in code instead of a downloaded HDRI. The camera looks along -z, so
+// "front" panels have positive z and "back" panels sit behind the tree.
+//   pos = centre of the panel, size = [width, height], power = brightness,
+//   tilt = extra rotation in degrees after the panel turns to face the tree
+// ======================================================================
+const STUDIO = {
+  room: { color: 0x0d0b0b, floor: 0x3b0a0d },        // dark walls; dark red floor bounce
+  softboxes: [
+    // Tall strip on the left-front: the long highlights running down the cones
+    { pos: [-9, 4, 7], size: [3.5, 14], color: 0xfff2de, power: 7 },
+    // Wide panel overhead: smooth top-to-bottom gradients on the gold and rims
+    { pos: [0, 13, 3], size: [10, 6], color: 0xffffff, power: 3 },
+    // Narrow fill strip on the right-front: keeps the right side from going flat black
+    { pos: [9, 3, 6], size: [2, 10], color: 0xf2fbfb, power: 1.4 },
+    // Large, dim panel behind the camera: something for the gold's front faces to mirror
+    { pos: [0, 3, 14], size: [14, 8], color: 0xfff4e2, power: 1.6 },
+    // Warm strips behind on both sides: edge highlights that separate the tree from the red
+    { pos: [6, 5, -8], size: [2, 12], color: 0xffd0b0, power: 3.5 },
+    { pos: [-6, 5, -8], size: [2, 12], color: 0xffd0b0, power: 2 },
+  ],
+};
+
+function buildStudio() {
+  const studio = new THREE.Scene();
+  // Room: a big sphere seen from inside, dark walls fading to a red-tinted floor
+  const roomGeo = new THREE.SphereGeometry(30, 48, 24);
+  const wall = new THREE.Color(STUDIO.room.color), floor = new THREE.Color(STUDIO.room.floor);
+  const pos = roomGeo.attributes.position, col = new Float32Array(pos.count * 3);
+  for (let v = 0; v < pos.count; v++) {
+    const c = wall.clone().lerp(floor, smooth(-pos.getY(v) / 30 * 1.5));
+    col.set([c.r, c.g, c.b], v * 3);
+  }
+  roomGeo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  studio.add(new THREE.Mesh(roomGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  // Softboxes: flat glowing panels turned to face the tree
+  for (const box of STUDIO.softboxes) {
+    const glow = new THREE.Color(box.color).multiplyScalar(box.power);
+    const panel = new THREE.Mesh(
+      new THREE.PlaneGeometry(box.size[0], box.size[1]),
+      new THREE.MeshBasicMaterial({ color: glow, side: THREE.DoubleSide }),
+    );
+    panel.position.set(...box.pos);
+    panel.lookAt(0, 3.5, 0);
+    if (box.tilt) panel.rotateZ(THREE.MathUtils.degToRad(box.tilt));
+    studio.add(panel);
+  }
+  return studio;
+}
 
 // ======================================================================
 // Settings (geometry)
@@ -65,7 +115,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoftShadowMap was removed in
 
 const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; // soft studio reflections
+scene.environment = pmrem.fromScene(buildStudio(), 0.04).texture; // soft studio reflections
 scene.environmentIntensity = 0.85;
 
 const CENTER_Y = 3.6;   // middle of the tree, puck to star
