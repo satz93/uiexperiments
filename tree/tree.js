@@ -94,8 +94,9 @@ const COLLAR = { thick: 0.07, edge: 0.018 };  // how far the wavy layer stands p
 const PUCK = { r: 1.9, h: 0.5, chamfer: 0.07, round: 0.02 };
 const TRUNK = { r: 0.46, top: 1.2 };
 const STAR = { outer: 0.31, inner: 0.2, thick: 0.1 };
-// Gold cone the star stands on: slipped over the tree's tip like a sleeve
-const TOPPER = { base: 0.12, top: 0.034, above: 0.11, round: 0.012 };  // radii; height above the tip
+// Gold cone the star stands on. The top tier's sharp tip is cut off flat (depth below
+// the tip) and this short cone carries on from the cut, exactly as wide as the tree there.
+const TOPPER = { depth: 0.25, height: 0.18, top: 0.035 };   // depth/height in tree units; top = neck radius
 
 const COLORS = {
   sheen: 0x3d8e8c,     // soft velvety glow along rims and curves
@@ -339,10 +340,10 @@ const foliageGeos = [];   // kept so the baubles can darken the surface round th
 TIERS.forEach((t, i) => {
   const isTop = i === TIERS.length - 1;
   const yEdge = t.yEdge;                          // where the slope meets the rounded edge
-  const yEnd = isTop ? yEdge + t.H : t.tuckTo;     // sharp tip, or tucked inside the tier above
+  // Flat top: cut below the tip for the gold cone (top tier), or tucked inside the tier above
+  const yEnd = isTop ? yEdge + t.H - TOPPER.depth : t.tuckTo;
   const profile = [];
-  if (isTop) profile.push({ r: 0, y: yEnd }, { r: 0, y: yEnd }); // sharp point
-  else profile.push({ r: 0, y: yEnd }, { r: slopeR(t, yEnd), y: yEnd });
+  profile.push({ r: 0, y: yEnd }, { r: slopeR(t, yEnd), y: yEnd });
   const slopeRows = 360;   // fine rows so the painted creases stay sharp
   for (let k = 1; k <= slopeRows; k++) {
     const y = yEnd + (yEdge - yEnd) * (k / slopeRows);
@@ -373,7 +374,7 @@ TIERS.forEach((t, i) => {
     const row = rows[ri], yl = lipY(a);
     if (!row.lip) {
       const y = yCap + (yl + rf - yCap) * row.s;
-      const k = isTop ? row.s : 1;              // top tier: shell tapers to the sharp point
+      const k = isTop ? row.s : 1;              // top tier: shell tapers to nothing at the cut
       return { r: slopeR(t, y) + thick * k, y };
     }
     // Crisp lip: a small rounded corner, then a flat underside back into the slope
@@ -476,16 +477,17 @@ const starGeo = (() => {
 const star = solid(new THREE.Mesh(starGeo, goldMat));
 {
   const top = TIERS[TIERS.length - 1], tipY = top.yEdge + top.H;
-  // Topper: its base sits on the slope where the tree is as wide as the cone,
-  // and it narrows to a small neck under the star
-  const { base, top: neck, above, round } = TOPPER;
-  const baseY = tipY - (base / top.Rs) * top.H;        // where the tree's slope has radius = base
-  const topY = tipY + above;
+  // Topper: a short gold cone standing on the cut, as wide as the tree there,
+  // narrowing to a small neck under the star
+  const { depth, height, top: neck } = TOPPER;
+  const baseY = tipY - depth, topY = baseY + height;
+  const base = slopeR(top, baseY) + 0.002;             // a hair wider than the cut, so they never flicker
+  TOPPER.base = base;                                  // the snow needs to know (it leaves this bit bare)
   const profile = [                                    // top to bottom, like the other lathed parts
     { r: 0, y: topY },
     { r: neck, y: topY }, { r: neck, y: topY },
-    ...arc(base - round, baseY + round, round, 0.3, -Math.PI / 2, 3),   // softly rounded foot
-    { r: 0, y: baseY },
+    { r: base, y: baseY - 0.002 }, { r: base, y: baseY - 0.002 },
+    { r: 0, y: baseY - 0.002 },
   ];
   tree.add(solid(new THREE.Mesh(lathe(profile, 96), goldMat)));
   // Star: the notch between its two lower points rests on the neck
@@ -550,7 +552,7 @@ function publishSnowLedges(w, h) {
   for (let k = 0; k <= 400; k++) xs.push(-R0 + (2 * R0 * k) / 400);
   for (const t of TIERS) xs.push(-t.R - 1e-3, -t.R + 1e-3, t.R - 1e-3, t.R + 1e-3); // crisp steps
   xs.push(0);
-  // (skipping the very tip, which the star's gold cone covers)
+  // (leaving out the top, where the gold cone stands)
   const outline = xs.filter((x) => Math.abs(x) <= R0 && Math.abs(x) > TOPPER.base).sort((a, b) => a - b)
     .map((x) => toScreen(x, outlineY(x)));
   // Split at near-vertical drops (where one tier steps down to the next, or the side of
