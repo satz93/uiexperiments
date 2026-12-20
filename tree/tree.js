@@ -75,7 +75,7 @@ key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
 Object.assign(key.shadow.camera, { left: -4, right: 8, top: 8.2, bottom: -2.5, near: 1, far: 40 }); // wide enough for the floor shadow
 key.shadow.bias = -0.0004;
-key.shadow.normalBias = 0.025;
+key.shadow.normalBias = 0.006;
 key.shadow.radius = 6;
 key.shadow.blurSamples = 16;
 scene.add(key);
