@@ -470,7 +470,9 @@ const LIGHTS = {
   perTier: 2, seed: 7,
   socket: { r: 0.032, len: 0.065, color: 0xf2a531 },
   bulb: { r: 0.05, len: 0.15 },
-  colors: [0xff3020, 0xffcf6a],             // red and soft warm yellow, alternating along the tree
+  colors: { red: 0xff3020, green: 0x3fd23a, yellow: 0xffcf6a },
+  // Bulb colours along each strand, left to right as seen from the front
+  order: [['red', 'green', 'yellow'], ['red', 'yellow'], ['green', 'red']],   // bottom, middle, top tier
   glow: 0.36, reach: 0.9, lift: 0.14,      // light each bulb throws on the tree, centred behind it (kept dimmer than the bulb)
   extra: { tier: 0 },                       // one more bulb, between the two on the bottom tier
 };
@@ -502,7 +504,7 @@ const WIRE_COILS = [
 
   // Lights: a clip round the wire and a glowing glass bulb hanging from it, down the slope.
   // Each bulb also carries a small point light, so its glow falls on the tree round it.
-  let seed = LIGHTS.seed, lightCount = 0;
+  let seed = LIGHTS.seed;
   const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
   const { socket: SO, bulb: BU } = LIGHTS;
   const socketGeo = new THREE.CylinderGeometry(SO.r, SO.r * 1.08, SO.len, 24);
@@ -523,7 +525,7 @@ const WIRE_COILS = [
     color: c, emissive: c, emissiveIntensity: 0.85, roughness: 0.12, metalness: 0,
     clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.92,
   });
-  const bulbMats = LIGHTS.colors.map(bulbMat);
+  const bulbMats = Object.fromEntries(Object.entries(LIGHTS.colors).map(([name, c]) => [name, bulbMat(c)]));
   const UP = new THREE.Vector3(0, 1, 0);
   function addLights(pts, tier) {
     const t = TIERS[tier], n = pts.length - 1, len = Math.hypot(t.H, t.Rs);
@@ -587,10 +589,11 @@ const WIRE_COILS = [
         .sort((x, y) => Math.abs(x - mid) - Math.abs(y - mid))[0];
       if (k !== undefined) picked.push(k);
     }
-    for (const k of picked.sort((x, y) => x - y)) {               // colours alternate along the strand
-      add(k, LIGHTS.colors[lightCount % LIGHTS.colors.length], bulbMats[lightCount % bulbMats.length]);
-      lightCount++;
-    }
+    // Left to right on screen, then colour them in the tier's order
+    picked.sort((x, y) => pts[x].x - pts[y].x).forEach((k, i) => {
+      const order = LIGHTS.order[tier], name = order[i % order.length];
+      add(k, LIGHTS.colors[name], bulbMats[name]);
+    });
   }
 
   for (const { tier, from, to, start, turns, tilt } of WIRE_COILS) {
