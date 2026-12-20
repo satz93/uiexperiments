@@ -456,6 +456,57 @@ for (const [ti, deg, y, baseSize, finish] of SHOW_ORNAMENTS ? ORNAMENTS : []) {
 }
 
 // ======================================================================
+// Wire: a thin black cable spiralling down round the tree, hugging its surface,
+// riding over the wavy layers and tucking in under each tier's rim
+// ======================================================================
+const WIRE = { r: 0.032, turns: 4.2, fromTop: 0.12, aboveRim: 0.35, start: 200, gap: 0.006 };
+{
+  // Radius of the tree's outer surface at height y, angle a (whichever tier sticks out most)
+  const surfaceR = (y, a) => {
+    let r = 0;
+    TIERS.forEach((t, i) => {
+      const yTop = i === TIERS.length - 1 ? t.yEdge + t.H - TOPPER.depth : TIERS[i + 1].rim + 0.4;
+      if (y < t.rim || y > yTop) return;
+      let rr = y <= t.yEdge ? t.R : slopeR(t, y);
+      if (y > t.lipY(a)) rr += COLLAR.thick;                         // on the wavy layer
+      r = Math.max(r, rr);
+    });
+    return r;
+  };
+  const top = TIERS[TIERS.length - 1];
+  const y0 = top.yEdge + top.H - TOPPER.depth - WIRE.fromTop;       // just under the gold cone
+  const y1 = TIERS[0].rim + WIRE.aboveRim;                         // just above the bottom rim
+  const n = 2400, a0 = THREE.MathUtils.degToRad(WIRE.start);
+  const ys = [], as = [], rs = [];
+  for (let k = 0; k <= n; k++) {
+    const u = k / n, y = y0 + (y1 - y0) * u, a = a0 + u * WIRE.turns * Math.PI * 2;
+    ys.push(y); as.push(a); rs.push(surfaceR(y, a) + WIRE.r + WIRE.gap);
+  }
+  // Ease the radius over the steps (rims, wavy edges) so the wire bends instead of kinking:
+  // take the widest radius nearby (never cutting into the tree), then soften it
+  const W = 10;
+  const wide = rs.map((_, k) => Math.max(...rs.slice(Math.max(0, k - W), k + W + 1)));
+  const soft = wide.map((_, k) => {
+    const part = wide.slice(Math.max(0, k - W), k + W + 1);
+    return part.reduce((s, v) => s + v, 0) / part.length;
+  });
+  const pts = soft.map((r, k) => new THREE.Vector3(r * Math.cos(as[k]), ys[k], r * Math.sin(as[k])));
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const wireMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0b0b0b, metalness: 0, roughness: 0.35, clearcoat: 0.4, clearcoatRoughness: 0.3,
+  });
+  const wireGeo = new THREE.TubeGeometry(curve, 1600, WIRE.r, 10, false);
+  tree.add(solid(new THREE.Mesh(wireGeo, wireMat)));
+  // Rounded ends
+  const capGeo = new THREE.SphereGeometry(WIRE.r, 12, 8);
+  for (const p of [pts[0], pts[pts.length - 1]]) {
+    const cap = solid(new THREE.Mesh(capGeo, wireMat));
+    cap.position.copy(p);
+    tree.add(cap);
+  }
+}
+
+// ======================================================================
 // Star: soft and puffy, like a cushion, floating just above the sharp tip
 // ======================================================================
 // Built as a "pillow": for each direction round the centre, the outline radius
