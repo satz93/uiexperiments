@@ -457,9 +457,10 @@ for (const [ti, deg, y, baseSize, finish] of SHOW_ORNAMENTS ? ORNAMENTS : []) {
 // ======================================================================
 // Built as a "pillow": for each direction round the centre, the outline radius
 // follows a rounded five-point star, and the surface bulges out front and back.
+// Outline radius of the star at angle a (a = 1.5π is the top point once turned to face the camera)
+const starOutline = (a) => STAR.inner + (STAR.outer - STAR.inner) * Math.pow(0.5 + 0.5 * Math.cos(5 * (a - 1.5 * Math.PI)), 1.1);
 const starGeo = (() => {
-  const { outer, inner, thick } = STAR;
-  const outline = (a) => inner + (outer - inner) * Math.pow(0.5 + 0.5 * Math.cos(5 * (a - 1.5 * Math.PI)), 1.1);
+  const { thick } = STAR, outline = starOutline;
   const rows = [];
   for (let k = 0; k <= 20; k++) rows.push({ side: 1, t: k / 20 });     // front: centre to edge
   for (let k = 19; k >= 0; k--) rows.push({ side: -1, t: k / 20 });    // back: edge to centre
@@ -537,15 +538,32 @@ function publishSnowLedges(w, h) {
   xs.push(0);
   const outline = xs.filter((x) => Math.abs(x) <= R0).sort((a, b) => a - b)
     .map((x) => toScreen(x, outlineY(x)));
-  // Split at the steps where one tier drops to the next, so no snow hangs down the drop
-  let piece = [outline[0]], n = 0;
-  const pushPiece = () => { if (piece.length > 2) ledges.push({ id: "outline" + n++, pts: piece, chance: 0.75, max: 10 }); };
-  for (let k = 1; k < outline.length; k++) {
-    const [x0, y0] = outline[k - 1], [x1, y1] = outline[k];
-    if (Math.abs(y1 - y0) > 3 * Math.max(1, Math.abs(x1 - x0))) { pushPiece(); piece = []; }
-    piece.push(outline[k]);
+  // Split at near-vertical drops (where one tier steps down to the next, or the side of
+  // a star point), so no snow hangs down them
+  const pushSplit = (pts, id, chance, max) => {
+    let piece = [pts[0]], n = 0;
+    const pushPiece = () => { if (piece.length > 2) ledges.push({ id: id + n++, pts: piece, chance, max }); };
+    for (let k = 1; k < pts.length; k++) {
+      const [x0, y0] = pts[k - 1], [x1, y1] = pts[k];
+      if (Math.abs(y1 - y0) > 3 * Math.max(1, Math.abs(x1 - x0))) { pushPiece(); piece = []; }
+      piece.push(pts[k]);
+    }
+    pushPiece();
+  };
+  pushSplit(outline, "outline", 0.75, 10);
+
+  // Star: the top edge of its outline (the faces facing up between the points).
+  // The pillow is turned to face the camera, so angle a sits at (r cos a, -r sin a).
+  const bins = 90, top = new Array(bins + 1).fill(-Infinity), So = STAR.outer;
+  for (let k = 0; k < 2000; k++) {
+    const a = (k / 2000) * Math.PI * 2, r = starOutline(a);
+    const x = r * Math.cos(a), y = -r * Math.sin(a);
+    const b = Math.round(((x + So) / (2 * So)) * bins);
+    top[b] = Math.max(top[b], y);
   }
-  pushPiece();
+  const starPts = [];
+  top.forEach((y, b) => { if (y > -Infinity) starPts.push(toScreen(-So + (2 * So * b) / bins, star.position.y + y)); });
+  pushSplit(starPts, "star", 0.6, 2.5);
 
   window.snowLedges = ledges;
 }
