@@ -503,18 +503,64 @@ function render() {
   publishSnowLedges(w, h);
 }
 
-// Tell snow.js where the pedestal's top is on screen, either side of the trunk,
-// so falling snow can settle there.
+// Tell snow.js where snow can settle, as lines in screen pixels (see snow.js):
+// the pedestal's top either side of the trunk, the tree's outline (slopes, and the
+// notches where one tier meets the next) and the top of each wavy layer.
+// chance: share of the flakes over it that land there (the rest fall past in front).
 function publishSnowLedges(w, h) {
-  const toScreen = (x) => {
-    const p = new THREE.Vector3(x, PUCK.h, 0).project(camera);
-    return { x: (p.x + 1) / 2 * w, y: (1 - p.y) / 2 * h };
+  const toScreen = (x, y, z = 0) => {
+    const p = new THREE.Vector3(x, y, z).project(camera);
+    return [(p.x + 1) / 2 * w, (1 - p.y) / 2 * h];
   };
+  const ledges = [];
+
+  // Pedestal top
   const edge = PUCK.r - PUCK.chamfer, inner = TRUNK.r + 0.05;
-  window.snowLedges = [[-edge, -inner], [inner, edge]].map(([a, b], i) => {
-    const p = toScreen(a), q = toScreen(b);
-    return { id: "pedestal" + i, left: p.x, top: p.y, width: q.x - p.x };
+  [[-edge, -inner], [inner, edge]].forEach(([a, b], i) => {
+    ledges.push({ id: "pedestal" + i, pts: [toScreen(a, PUCK.h), toScreen(b, PUCK.h)], chance: 1, max: 8 });
   });
+
+  // Tree outline: the highest tier surface at each x
+  const outlineY = (x) => {
+    let y = -Infinity;
+    for (const t of TIERS) {
+      const ax = Math.abs(x);
+      if (ax > t.R) continue;
+      const u = ax >= t.Rs ? 0 : 1 - Math.pow(ax / t.Rs, 1 / t.curve);
+      y = Math.max(y, t.yEdge + u * t.H);
+    }
+    return y;
+  };
+  const R0 = TIERS[0].R, xs = [];
+  for (let k = 0; k <= 400; k++) xs.push(-R0 + (2 * R0 * k) / 400);
+  for (const t of TIERS) xs.push(-t.R - 1e-3, -t.R + 1e-3, t.R - 1e-3, t.R + 1e-3); // crisp steps
+  xs.push(0);
+  const outline = xs.filter((x) => Math.abs(x) <= R0).sort((a, b) => a - b)
+    .map((x) => toScreen(x, outlineY(x)));
+  // Split at the steps where one tier drops to the next, so no snow hangs down the drop
+  let piece = [outline[0]], n = 0;
+  const pushPiece = () => { if (piece.length > 2) ledges.push({ id: "outline" + n++, pts: piece, chance: 0.6, max: 10 }); };
+  for (let k = 1; k < outline.length; k++) {
+    const [x0, y0] = outline[k - 1], [x1, y1] = outline[k];
+    if (Math.abs(y1 - y0) > 3 * Math.max(1, Math.abs(x1 - x0))) { pushPiece(); piece = []; }
+    piece.push(outline[k]);
+  }
+  pushPiece();
+
+  // Wavy layers: along the front of each lip
+  TIERS.forEach((t, i) => {
+    const pts = [];
+    for (let k = 0; k <= 160; k++) {
+      const th = Math.PI - (Math.PI * k) / 160;              // left edge to right edge, across the front
+      const yl = t.lipY(th) + COLLAR.edge;
+      const r = slopeR(t, yl) + COLLAR.thick;
+      pts.push(toScreen(r * Math.cos(th), yl, r * Math.sin(th)));
+    }
+    ledges.push({ id: "layer" + i, pts, chance: 0.35, max: 6 });
+  });
+
+  window.snowLedges = ledges;
 }
+
 new ResizeObserver(render).observe(canvas);
 render();

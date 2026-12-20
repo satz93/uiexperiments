@@ -12,7 +12,7 @@
       tiltEase: 0.06,         // how quickly the snow follows the phone
       col: 3,                 // pile column width in px
       groundMax: 28,          // max height of the ground pile
-      ledgeMax: 8,            // max snow depth on a card/dock
+      ledgeMax: 8,            // max snow depth on a ledge (unless the ledge sets its own)
       slump: 1.2,             // neighbours steeper than this even out
     };
 
@@ -23,7 +23,7 @@
 
     let W = 0, H = 0, flakes = [], ground = [];
     let tilt = 0, tiltTarget = 0;   // -1 (left) .. 1 (right)
-    const ledges = new Map(); // element -> { cols: [] }
+    const ledges = new Map(); // id -> { cols, base, left, width, chance, max }
 
     function makeFlake(spreadAbove) {
       return {
@@ -33,6 +33,7 @@
         speed: rand(CONFIG.speed),
         wind: rand(CONFIG.wind),
         phase: Math.random() * Math.PI * 2,
+        depth: Math.random(),  // how far from the viewer: decides which surfaces it can land on
       };
     }
 
@@ -88,47 +89,51 @@
       }
     }
 
-    // Ledges come from the 3D scene: tree.js projects the pedestal's top onto the
-    // screen and publishes it as window.snowLedges = [{ id, left, top, width }]
+    // Ledges come from the 3D scene. tree.js projects them onto the screen and
+    // publishes window.snowLedges = [{ id, pts: [[x, y], ...], chance, max }]:
+    // each is a line (left to right) that snow can rest on: the pedestal top, the
+    // tree's outline, the wavy layers. chance = share of flakes that hit it (the rest
+    // fall past in front); max = deepest the snow gets there, in px.
     function readLedges() {
       for (const s of window.snowLedges || []) {
         let l = ledges.get(s.id);
-        const n = Math.max(2, Math.round(s.width / CONFIG.col));
+        const left = s.pts[0][0], width = s.pts[s.pts.length - 1][0] - left;
+        const n = Math.max(2, Math.round(width / CONFIG.col));
         if (!l || l.cols.length !== n) {
           l = { cols: new Array(n).fill(0) };
           ledges.set(s.id, l);
         }
-        l.left = s.left;
-        l.top = s.top;
-        l.width = s.width;
-        l.radius = 0;
+        if (l.src !== s) {   // new placement (first frame or a resize): resample the line
+          l.src = s;
+          l.left = left;
+          l.width = width;
+          l.chance = s.chance ?? 1;
+          l.max = s.max ?? CONFIG.ledgeMax;
+          l.base = l.cols.map((_, i) => lineY(s.pts, left + (i / (n - 1)) * width));
+        }
       }
     }
 
-    // Surface height of a ledge at x (follows rounded corners)
-    function ledgeSurface(l, x) {
-      const dx = Math.min(x - l.left, l.left + l.width - x);
-      if (dx < 0) return null;
-      if (dx >= l.radius) return l.top;
-      const k = l.radius - dx;
-      return l.top + l.radius - Math.sqrt(l.radius * l.radius - k * k);
+    // Height of a polyline at x (pts sorted by x)
+    function lineY(pts, x) {
+      let k = 1;
+      while (k < pts.length - 1 && pts[k][0] < x) k++;
+      const [x0, y0] = pts[k - 1], [x1, y1] = pts[k];
+      const u = x1 === x0 ? 0 : Math.min(1, Math.max(0, (x - x0) / (x1 - x0)));
+      return y0 + (y1 - y0) * u;
     }
 
     function tryLand(f, prevY) {
-      // Ledges first (card, dock)
+      // Ledges first (pedestal, tree)
       for (const l of ledges.values()) {
-        const surface = ledgeSurface(l, f.x);
-        if (surface == null) continue;
-        const i = Math.min(l.cols.length - 1, Math.max(0, Math.floor(((f.x - l.left) / l.width) * l.cols.length)));
-        // Snow only stays on the flat part; on the rounded corners it slides off
-        const flat = f.x - l.left >= l.radius && l.left + l.width - f.x >= l.radius;
-        const top = surface - (flat ? l.cols[i] : 0);
+        if (f.depth > l.chance || f.x < l.left || f.x > l.left + l.width) continue;
+        const pos = ((f.x - l.left) / l.width) * (l.cols.length - 1);
+        const i = Math.round(pos);
+        const k = Math.min(l.cols.length - 2, Math.floor(pos)), u = pos - k;
+        const top = l.base[k] + (l.base[k + 1] - l.base[k]) * u - l.cols[i];
         if (prevY + f.r <= top && f.y + f.r >= top) {
-          if (flat) {
-            deposit(l.cols, i, f.r * 1.6, CONFIG.ledgeMax);
-            return true;
-          }
-          return false; // hits a rounded corner: keep falling
+          deposit(l.cols, i, f.r * 1.6, l.max);
+          return true;
         }
       }
       // Ground
@@ -161,24 +166,26 @@
         creep(l.cols);
         // A full ledge sheds a little at each end, like snow sliding off
         const last = l.cols.length - 1;
-        if (l.cols[0] > CONFIG.ledgeMax * 0.6) l.cols[0] *= 0.97;
-        if (l.cols[last] > CONFIG.ledgeMax * 0.6) l.cols[last] *= 0.97;
+        if (l.cols[0] > l.max * 0.6) l.cols[0] *= 0.97;
+        if (l.cols[last] > l.max * 0.6) l.cols[last] *= 0.97;
       }
     }
 
-    // Draw a pile as a smooth filled shape sitting on baseline y
-    function drawPile(cols, x0, width, baseY) {
-      const step = width / (cols.length - 1 || 1);
+    // Draw a pile as a smooth filled shape sitting on a baseline (a number, or one y per column)
+    function drawPile(cols, x0, width, base) {
+      const n = cols.length, step = width / (n - 1 || 1);
+      const by = (i) => (typeof base === "number" ? base : base[i]);
       ctx.beginPath();
-      ctx.moveTo(x0, baseY);
-      let px = x0, py = baseY - cols[0];
+      ctx.moveTo(x0, by(0));
+      let px = x0, py = by(0) - cols[0];
       ctx.lineTo(px, py);
-      for (let i = 1; i < cols.length; i++) {
-        const x = x0 + i * step, y = baseY - cols[i];
+      for (let i = 1; i < n; i++) {
+        const x = x0 + i * step, y = by(i) - cols[i];
         ctx.quadraticCurveTo(px, py, (px + x) / 2, (py + y) / 2);
         px = x; py = y;
       }
-      ctx.lineTo(x0 + width, baseY);
+      ctx.lineTo(x0 + width, by(n - 1) - cols[n - 1]);
+      for (let i = n - 1; i >= 0; i--) ctx.lineTo(x0 + i * step, by(i));
       ctx.closePath();
       ctx.fill();
     }
@@ -196,14 +203,7 @@
       ctx.fill(p);
 
       drawPile(ground, 0, W, H);
-      for (const l of ledges.values()) {
-        const flatW = l.width - 2 * l.radius;
-        if (flatW <= 0) continue;
-        // Only the flat stretch carries snow
-        const from = Math.floor((l.radius / l.width) * l.cols.length);
-        const to = Math.ceil(((l.width - l.radius) / l.width) * l.cols.length);
-        drawPile(l.cols.slice(from, to), l.left + l.radius, flatW, l.top + 0.5);
-      }
+      for (const l of ledges.values()) drawPile(l.cols, l.left, l.width, l.base.map((y) => y + 0.5));
     }
 
     let last = performance.now(), raf = 0;
