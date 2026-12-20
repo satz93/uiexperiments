@@ -155,7 +155,7 @@ const foliageMat = new THREE.MeshPhysicalMaterial({
   sheenColor: 0x3d8e8c,
 
   envMap: scene.environment,
-  envMapIntensity: 0.8,
+  envMapIntensity: 0.35,
 
   vertexColors: true,        // carries the fake ambient occlusion
 });
