@@ -414,7 +414,7 @@ const ORNAMENTS = [
   [1, 176, 4.1, 0.18, "silver"], [1, 40, 4.1, 0.18, "crimson"],
   [1, 136, 3.42, 0.18, "gold"], [1, 6, 3.42, 0.18, "gold"],
   [0, 174, 2.6, 0.18, "gold"], [0, 70, 2.45, 0.18, "silver"],
-  [0, 110, 1.72, 0.19, "gold"], [0, 3, 1.6, 0.2, "crimson"],
+  [0, 110, 1.72, 0.19, "gold"], [0, -22, 1.6, 0.2, "crimson"],
 ];
 const SHOW_ORNAMENTS = true;   // set to false to hide the baubles
 const ORNAMENT_SCALE = 0.75;   // multiplies every bauble's size above
