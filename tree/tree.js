@@ -458,16 +458,18 @@ for (const [ti, deg, y, baseSize, finish] of SHOW_ORNAMENTS ? ORNAMENTS : []) {
 // ======================================================================
 // Wire: a black cable round each tier, wrapping round once as it goes down, so one
 // strand crosses the front of each tier.
-// It starts and ends at the back, hugs the surface and rides over the wavy layer.
+// It starts and ends at the back and hugs the surface.
 // ======================================================================
 // Per tier: from/to = heights where the coil starts and ends (share of the tier's visible
 // height, from its rim), start = angle where it begins (180-360° is the back), turns = wraps.
 // These keep every coil clear of the baubles, above the rim and below the tier above.
 const WIRE = { r: 0.032, gap: 0.006 };
+// Each strand keeps to one side of its tier's wavy ridge, never crossing it:
+// bottom and top tiers below the ridge, middle tier above it
 const WIRE_COILS = [
-  { tier: 0, from: 0.83, to: 0.1, start: 320, turns: 1 },
-  { tier: 1, from: 0.83, to: 0.13, start: 300, turns: 1 },
-  { tier: 2, from: 0.83, to: 0.1, start: 310, turns: 1 },
+  { tier: 0, from: 0.34, to: 0.1, start: 350, turns: 1 },    // below the ridge
+  { tier: 1, from: 0.72, to: 0.58, start: 220, turns: 1 },   // above the ridge
+  { tier: 2, from: 0.44, to: 0.1, start: 200, turns: 1 },    // below the ridge
 ];
 {
   // Radius of the tree's outer surface at height y, angle a (whichever tier sticks out most)
