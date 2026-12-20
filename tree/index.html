@@ -17,6 +17,7 @@
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     }
     canvas { position: fixed; inset: 0; width: 100%; height: 100dvh; display: block; }
+    #snow-back { pointer-events: none; }   /* soft, far-off flakes behind the tree */
     #snow { z-index: 1; pointer-events: none; }
     /* iOS asks before sharing motion sensors; this pill asks on tap */
     #tilt {
@@ -33,6 +34,7 @@
 </head>
 <body>
   <div id="loading">Decorating the tree…</div>
+  <canvas id="snow-back" aria-hidden="true"></canvas>
   <canvas id="scene" aria-label="A 3D Christmas tree"></canvas>
   <canvas id="snow" aria-hidden="true"></canvas>
   <button id="tilt" hidden>Tap to tilt the snow</button>

@@ -21,6 +21,9 @@
 
     const canvas = document.getElementById("snow");
     const ctx = canvas.getContext("2d");
+    // The out-of-focus flakes are far away, behind the tree: drawn on a canvas under it
+    const backCanvas = document.getElementById("snow-back");
+    const backCtx = backCanvas.getContext("2d");
     const rand = ([a, b]) => a + Math.random() * (b - a);
     const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -42,7 +45,7 @@
         wind: rand(CONFIG.wind),
         phase: Math.random() * Math.PI * 2,
         depth: Math.random(),  // how far from the viewer: decides which surfaces it can land on
-        blur: Math.random() < CONFIG.blurShare,  // out of focus: passes in front of everything
+        blur: Math.random() < CONFIG.blurShare,  // out of focus and far away: drifts behind the tree, never lands
       };
     }
 
@@ -55,6 +58,9 @@
       canvas.width = W * dpr;
       canvas.height = H * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      backCanvas.width = W * dpr;
+      backCanvas.height = H * dpr;
+      backCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       // Resample the ground pile to the new width
       const n = Math.ceil(W / CONFIG.col) + 1;
@@ -239,20 +245,20 @@
       drawPile(ground, 0, W, H);
       for (const l of ledges.values()) drawPile(l.cols, l.left, l.width, l.base.map((y) => y + 0.5));
 
-      // Out-of-focus flakes, in front of everything: a soft round glow at half opacity
+      backCtx.clearRect(0, 0, W, H);
+      // Out-of-focus flakes, behind the tree: a soft round glow at half opacity
       for (const f of flakes) {
         if (!f.blur) continue;
         const R = f.r * CONFIG.blurSpread;
-        const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, R);
+        const g = backCtx.createRadialGradient(f.x, f.y, 0, f.x, f.y, R);
         g.addColorStop(0, `rgba(255, 255, 255, ${CONFIG.blurOpacity})`);
         g.addColorStop(0.35, `rgba(255, 255, 255, ${CONFIG.blurOpacity * 0.8})`);
         g.addColorStop(1, "rgba(255, 255, 255, 0)");
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, R, 0, Math.PI * 2);
-        ctx.fill();
+        backCtx.fillStyle = g;
+        backCtx.beginPath();
+        backCtx.arc(f.x, f.y, R, 0, Math.PI * 2);
+        backCtx.fill();
       }
-      ctx.fillStyle = CONFIG.color;
     }
 
     let last = performance.now(), raf = 0;
@@ -267,7 +273,7 @@
 
     function start() {
       cancelAnimationFrame(raf);
-      if (reduceMotion.matches) { ctx.clearRect(0, 0, W, H); return; }
+      if (reduceMotion.matches) { ctx.clearRect(0, 0, W, H); backCtx.clearRect(0, 0, W, H); return; }
       last = performance.now();
       raf = requestAnimationFrame(frame);
     }
