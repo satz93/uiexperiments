@@ -25,7 +25,7 @@ const TIERS = [
   { rim: 2.9,  R: 1.71, H: 3.3, curve: 1.6, tuckTo: 4.8,  collar: { at: 0.45, waves: 8,  wave: 0.065 } },
   { rim: 4.45, R: 1.21, H: 1.88, curve: 1.4, collar: { at: 0.45, waves: 6, wave: 0.06 } },
 ];
-const RIM = { thick: 0.14, bevel: 0.045 };    // thickness of each tier's flat rim, and its edge rounding
+const RIM = { round: 0.12 };  // radius of the one smooth curve that rolls each slope over into its flat underside
 const COLLAR = { band: 0.26, thick: 0.042 };  // height of the collar above its wavy edge, and how far it stands out
 
 const PUCK = { r: 1.9, h: 0.5, chamfer: 0.07, round: 0.02 };
@@ -212,17 +212,31 @@ const arc = (cx, cy, rad, a0, a1, steps = 5) =>
 // ======================================================================
 // Radius of a tier's slope at height y (concave: r = R * (1 - u)^curve)
 function slopeR(t, y) {
-  const u = Math.min(1, Math.max(0, (y - (t.rim + RIM.thick)) / t.H));
-  return t.R * Math.pow(1 - u, t.curve);
+  const u = Math.min(1, Math.max(0, (y - t.yEdge) / t.H));
+  return t.Rs * Math.pow(1 - u, t.curve);
+}
+// Rounded edge: the slope runs straight into one arc whose tangent matches the slope
+// where they meet, so there is no crease or groove. The arc rolls round the outside
+// and ends flat underneath. a, b = direction of the slope at its foot (outward, down).
+for (const t of TIERS) {
+  const rr = RIM.round;
+  let Rs = t.R, a = 0, b = 1;
+  for (let k = 0; k < 3; k++) {
+    const out = (Rs * t.curve) / t.H, len = Math.hypot(out, 1);
+    a = out / len; b = 1 / len;
+    Rs = t.R - rr * (1 - b);                   // so the edge's outermost point is exactly R
+  }
+  t.Rs = Rs;
+  t.yEdge = t.rim + rr * (1 + a);              // where the slope hands over to the rounded edge
+  t.edgeArc = { cx: Rs - rr * b, cy: t.rim + rr, rr, a0: Math.atan2(a, b) };
 }
 // Top of the visible slope: the top tier's tip, or where the tier above covers it
-const visibleTop = (i) => (i === TIERS.length - 1 ? TIERS[i].rim + RIM.thick + TIERS[i].H : TIERS[i + 1].rim);
+const visibleTop = (i) => (i === TIERS.length - 1 ? TIERS[i].yEdge + TIERS[i].H : TIERS[i + 1].rim);
 
 TIERS.forEach((t, i) => {
   const isTop = i === TIERS.length - 1;
-  const yEdge = t.rim + RIM.thick;                 // where the slope meets the rim
+  const yEdge = t.yEdge;                          // where the slope meets the rounded edge
   const yEnd = isTop ? yEdge + t.H : t.tuckTo;     // sharp tip, or tucked inside the tier above
-  const { bevel } = RIM;
   const profile = [];
   if (isTop) profile.push({ r: 0, y: yEnd }, { r: 0, y: yEnd }); // sharp point
   else profile.push({ r: 0, y: yEnd }, { r: slopeR(t, yEnd), y: yEnd });
@@ -230,10 +244,9 @@ TIERS.forEach((t, i) => {
     const y = yEnd + (yEdge - yEnd) * (k / 48);
     profile.push({ r: slopeR(t, y), y });
   }
-  // Rim: rounded outer top edge, short vertical side, rounded bottom edge, flat underside
-  profile.push(...arc(t.R - bevel, yEdge - bevel, bevel, Math.PI / 2, 0, 4).slice(1));
-  profile.push(...arc(t.R - bevel, t.rim + bevel, bevel, 0, -Math.PI / 2, 4));
-  profile.push({ r: t.R - bevel, y: t.rim });                       // crease: flat bottom stays flat
+  // Edge: one smooth arc from the slope, round the outside, to the flat underside
+  const { cx, cy, rr, a0 } = t.edgeArc;
+  profile.push(...arc(cx, cy, rr, a0, -Math.PI / 2, 24).slice(1));
   profile.push({ r: Math.max(TRUNK.r + 0.02, t.R * 0.3), y: t.rim });
   profile.push({ r: 0, y: t.rim + 0.15 });
   tree.add(solid(new THREE.Mesh(lathe(profile, 192), foliageMat)));
@@ -280,10 +293,10 @@ for (const [ti, deg, where, size, finish] of SHOW_ORNAMENTS ? ORNAMENTS : []) {
   const t = TIERS[ti], a = THREE.MathUtils.degToRad(deg);
   let r, y;
   if (where === "rim") {
-    y = t.rim + RIM.thick * 0.5;
+    y = t.rim + RIM.round;
     r = t.R + size * 0.55;                                  // tucked against the rim's edge
   } else {
-    const yEdge = t.rim + RIM.thick;
+    const yEdge = t.yEdge;
     y = yEdge + 0.08 + where * (visibleTop(ti) - yEdge - 0.16);
     r = slopeR(t, y) + size * 0.6;                          // slightly embedded in the slope
   }
@@ -309,7 +322,7 @@ starGeo.center();
 starGeo.computeVertexNormals();
 const star = solid(new THREE.Mesh(starGeo, goldMat));
 {
-  const top = TIERS[TIERS.length - 1], tipY = top.rim + RIM.thick + top.H;
+  const top = TIERS[TIERS.length - 1], tipY = top.yEdge + top.H;
   star.position.y = tipY + STAR.inner + 0.04;   // the tip sits in the notch between the two lower points
 }
 tree.add(star);
