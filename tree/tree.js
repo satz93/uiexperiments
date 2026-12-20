@@ -472,7 +472,7 @@ const LIGHTS = {
   bulb: { r: 0.05, len: 0.15 },
   colors: { red: 0xff3020, green: 0x3fd23a, yellow: 0xffcf6a },
   // Bulb colours along each strand, left to right as seen from the front
-  order: [['red', 'green', 'yellow'], ['red', 'yellow'], ['green', 'red']],   // bottom, middle, top tier
+  order: [['red', 'yellow', 'green'], ['red', 'yellow'], ['green', 'red']],   // bottom, middle, top tier
   glow: 0.36, reach: 0.9, lift: 0.14,      // light each bulb throws on the tree, centred behind it (kept dimmer than the bulb)
   extra: { tier: 0 },                       // one more bulb, between the two on the bottom tier
 };
@@ -579,6 +579,12 @@ const WIRE_COILS = [
         const s = new THREE.Vector3(c.x, c.y, Math.sqrt(R * R - c.x * c.x));
         const nS = new THREE.Vector3(s.x, 0, s.z).normalize().multiplyScalar(t.H / len).add(new THREE.Vector3(0, t.Rs / len, 0));
         glow.position.copy(s).addScaledVector(nS, LIGHTS.lift);
+        // Near the edges the slope turns away and the glow smears sideways: fade it there
+        const facing = s.z / R;                                     // 1 facing the camera, 0 at the edge
+        const front = THREE.MathUtils.smoothstep(facing, 0.35, 0.85);
+        glow.intensity *= 0.4 + 0.6 * front;                       // a small, tight glow at the edge
+        glow.distance *= 0.35 + 0.65 * front;
+        glow.position.addScaledVector(nS, -LIGHTS.lift * 0.5 * (1 - front));   // and closer in, so it stays round
       } else glow.position.copy(c).addScaledVector(normal, 0.02);
       tree.add(glow);
     };
