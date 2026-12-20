@@ -11,7 +11,7 @@ const smooth = (u) => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 *
 // ======================================================================
 // Settings (geometry)
 // ======================================================================
-const CAMERA_TILT_DEG = 5;   // 0 = perfectly level front view; a few degrees shows the floor shadow
+const CAMERA_TILT_DEG = 0;   // 0 = perfectly level front view; a few degrees shows the floor shadow
 
 // Three tiers, bottom first. Each is a flared cone:
 //   rim     height of the flat bottom of the rim
