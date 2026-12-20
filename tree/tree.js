@@ -73,7 +73,7 @@ const AO = {
   lip: { strength: 0.25, reach: 0.25 },        // the cone just under each wavy edge
   underside: { strength: 0.35 },             // flat bottom of each tier, darker toward the trunk
   contact: { strength: 0.85, reach: 0.06 },   // the tight crease right where an edge meets the cone below it
-  bauble: { strength: 0.75, reach: 0.12 },    // the tree's surface right round each bauble
+  bauble: { strength: 0.75, reach: 0.06 },    // the tree's surface right round each bauble
 };
 
 // Three tiers, bottom first. Each is a flared cone:
@@ -416,17 +416,21 @@ const ORNAMENTS = [
   [0, 110, 1.72, 0.19, "gold"], [0, 3, 1.6, 0.2, "crimson"],
 ];
 const SHOW_ORNAMENTS = true;   // set to false to hide the baubles
-const SINK = 0.35;             // how much of each bauble's radius is sunk into the tree
+const ORNAMENT_SCALE = 0.5;    // multiplies every bauble's size above
 const ballGeo = new THREE.SphereGeometry(1, 48, 24);
 const baubles = [];
-for (const [ti, deg, y, size, finish] of SHOW_ORNAMENTS ? ORNAMENTS : []) {
-  const t = TIERS[ti], a = THREE.MathUtils.degToRad(deg);
+for (const [ti, deg, y, baseSize, finish] of SHOW_ORNAMENTS ? ORNAMENTS : []) {
+  const t = TIERS[ti], a = THREE.MathUtils.degToRad(deg), size = baseSize * ORNAMENT_SCALE;
   // Angle in the tree's own frame (the wavy layer's angle runs the other way round)
   const onLayer = y > t.lipY(-a);
-  const r = slopeR(t, y) + (onLayer ? COLLAR.thick : 0) + size * (1 - SINK);
+  const rs = slopeR(t, y) + (onLayer ? COLLAR.thick : 0);   // the surface at this height
+  // Sit on the surface: push the centre out along the cone's slanted normal by one radius,
+  // so the ball just touches the tree instead of cutting into it
+  const len = Math.hypot(t.H, t.Rs), nr = t.H / len, ny = t.Rs / len;
+  const r = rs + size * nr;
   const ball = solid(new THREE.Mesh(ballGeo, ORNAMENT_MATS[finish]));
   ball.scale.setScalar(size);
-  ball.position.set(r * Math.cos(a), y, r * Math.sin(a));
+  ball.position.set(r * Math.cos(a), y + size * ny, r * Math.sin(a));
   tree.add(ball);
   baubles.push({ c: ball.position.clone(), size });
 }
