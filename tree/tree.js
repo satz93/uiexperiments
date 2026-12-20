@@ -456,10 +456,18 @@ for (const [ti, deg, y, baseSize, finish] of SHOW_ORNAMENTS ? ORNAMENTS : []) {
 }
 
 // ======================================================================
-// Wire: a thin black cable spiralling down round the tree, hugging its surface,
-// riding over the wavy layers and tucking in under each tier's rim
+// Wire: a black cable looped once round each tier, slanting across the front and
+// going round the back, hugging the surface and riding over the wavy layer
 // ======================================================================
-const WIRE = { r: 0.032, turns: 4.2, fromTop: 0.12, aboveRim: 0.35, start: 200, gap: 0.006 };
+// Per tier: mid = height of the loop's centre and tilt = how far it rises/falls
+// (both as a share of the tier's visible height, from its rim), turn = angle of its lowest point
+const WIRE = { r: 0.032, gap: 0.006 };
+// Each loop sits on the lower slope of its tier: above the rim, below the wavy layer, clear of the baubles
+const WIRE_LOOPS = [
+  { tier: 0, mid: 0.26, tilt: 0.14, turn: 30 },
+  { tier: 1, mid: 0.22, tilt: 0.1, turn: 60 },
+  { tier: 2, mid: 0.26, tilt: 0.16, turn: 40 },
+];
 {
   // Radius of the tree's outer surface at height y, angle a (whichever tier sticks out most)
   const surfaceR = (y, a) => {
@@ -473,36 +481,26 @@ const WIRE = { r: 0.032, turns: 4.2, fromTop: 0.12, aboveRim: 0.35, start: 200, 
     });
     return r;
   };
-  const top = TIERS[TIERS.length - 1];
-  const y0 = top.yEdge + top.H - TOPPER.depth - WIRE.fromTop;       // just under the gold cone
-  const y1 = TIERS[0].rim + WIRE.aboveRim;                         // just above the bottom rim
-  const n = 2400, a0 = THREE.MathUtils.degToRad(WIRE.start);
-  const ys = [], as = [], rs = [];
-  for (let k = 0; k <= n; k++) {
-    const u = k / n, y = y0 + (y1 - y0) * u, a = a0 + u * WIRE.turns * Math.PI * 2;
-    ys.push(y); as.push(a); rs.push(surfaceR(y, a) + WIRE.r + WIRE.gap);
-  }
-  // Ease the radius over the steps (rims, wavy edges) so the wire bends instead of kinking:
-  // take the widest radius nearby (never cutting into the tree), then soften it
-  const W = 10;
-  const wide = rs.map((_, k) => Math.max(...rs.slice(Math.max(0, k - W), k + W + 1)));
-  const soft = wide.map((_, k) => {
-    const part = wide.slice(Math.max(0, k - W), k + W + 1);
-    return part.reduce((s, v) => s + v, 0) / part.length;
-  });
-  const pts = soft.map((r, k) => new THREE.Vector3(r * Math.cos(as[k]), ys[k], r * Math.sin(as[k])));
-  const curve = new THREE.CatmullRomCurve3(pts);
   const wireMat = new THREE.MeshPhysicalMaterial({
     color: 0x0b0b0b, metalness: 0, roughness: 0.35, clearcoat: 0.4, clearcoatRoughness: 0.3,
   });
-  const wireGeo = new THREE.TubeGeometry(curve, 1600, WIRE.r, 10, false);
-  tree.add(solid(new THREE.Mesh(wireGeo, wireMat)));
-  // Rounded ends
-  const capGeo = new THREE.SphereGeometry(WIRE.r, 12, 8);
-  for (const p of [pts[0], pts[pts.length - 1]]) {
-    const cap = solid(new THREE.Mesh(capGeo, wireMat));
-    cap.position.copy(p);
-    tree.add(cap);
+  for (const { tier, mid, tilt, turn } of WIRE_LOOPS) {
+    const t = TIERS[tier], span = visibleTop(tier) - t.rim;
+    const yc = t.rim + mid * span, amp = tilt * span, low = THREE.MathUtils.degToRad(turn);
+    const n = 720, rs = [], ys = [], as = [];
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      const y = yc - amp * Math.cos(a - low);                         // a tilted ring: lowest at `turn`
+      as.push(a); ys.push(y); rs.push(surfaceR(y, a) + WIRE.r + WIRE.gap);
+    }
+    // Ease the radius over the wavy edge so the wire bends instead of kinking: take the
+    // widest radius nearby (never cutting into the tree), then soften it (the loop wraps round)
+    const W = 6, at = (arr, k) => arr[(k + n) % n];
+    const wide = rs.map((_, k) => { let m = 0; for (let d = -W; d <= W; d++) m = Math.max(m, at(rs, k + d)); return m; });
+    const soft = wide.map((_, k) => { let sum = 0; for (let d = -W; d <= W; d++) sum += at(wide, k + d); return sum / (2 * W + 1); });
+    const pts = soft.map((r, k) => new THREE.Vector3(r * Math.cos(as[k]), ys[k], r * Math.sin(as[k])));
+    const curve = new THREE.CatmullRomCurve3(pts, true);
+    tree.add(solid(new THREE.Mesh(new THREE.TubeGeometry(curve, 600, WIRE.r, 10, true), wireMat)));
   }
 }
 
