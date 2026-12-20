@@ -274,8 +274,9 @@ const ORNAMENTS = [
   [1, 128, 0.72, 0.16, "silver"], [1, 55, 0.78, 0.16, "crimson"], [1, 108, 0.18, 0.16, "gold"],
   [2, 125, 0.35, 0.15, "silver"], [2, 30, 0.12, 0.14, "crimson"],
 ];
+const SHOW_ORNAMENTS = false;  // set to true to bring the baubles back
 const ballGeo = new THREE.SphereGeometry(1, 48, 24);
-for (const [ti, deg, where, size, finish] of ORNAMENTS) {
+for (const [ti, deg, where, size, finish] of SHOW_ORNAMENTS ? ORNAMENTS : []) {
   const t = TIERS[ti], a = THREE.MathUtils.degToRad(deg);
   let r, y;
   if (where === "rim") {
