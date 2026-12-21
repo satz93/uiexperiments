@@ -1,5 +1,5 @@
 // Falling snow over the tree: drifts, piles up at the bottom and on the pedestal,
-// and blows sideways when the phone is tilted (or the page is dragged).
+// and blows sideways when the phone is tilted (or the page is dragged). A tap knocks it off the tree.
   (() => {
     const CONFIG = {
       color: "#ffffff",
@@ -17,6 +17,9 @@
       blurShare: 0.1,         // share of flakes drawn soft and out of focus, close to the viewer
       blurOpacity: 0.5,       // their opacity
       blurSpread: 2.2,        // how far their soft edge reaches, in flake radii
+      knockRadius: 90,        // a tap knocks the snow off within this many px
+      knockShake: 0.3,        // a tap on the tree also shakes off this share of the snow everywhere on it
+      gravity: 0.16,          // px per frame², for knocked-off snow
     };
 
     const canvas = document.getElementById("snow");
@@ -33,6 +36,8 @@
     let resting = [];
     const REST_FRAMES = 360, REST_FADE = 120, REST_MAX = 400;
     const SQUASH_FRAMES = 14, FLAT_W = 1.7, FLAT_H = 0.4; // a landed flake spreads into a flat smear
+    // Snow knocked off by a tap: hops up, then falls to the ground
+    let kicked = [];
     let tilt = 0, tiltTarget = 0;   // -1 (left) .. 1 (right)
     const ledges = new Map(); // id -> { cols, base, left, width, chance, max }
 
@@ -184,6 +189,15 @@
         if (f.blur) { if (f.y - f.r * CONFIG.blurSpread > H) flakes[k] = makeFlake(false); }
         else if (f.y > -f.r && tryLand(f, prevX, prevY)) flakes[k] = makeFlake(false);
       }
+      for (const k of kicked) {
+        k.vy += CONFIG.gravity * dt;
+        k.vx *= Math.pow(0.99, dt);
+        k.x += (k.vx + tilt * CONFIG.tiltPush * 0.5) * dt;
+        k.y += k.vy * dt;
+        const gi = Math.min(ground.length - 1, Math.max(0, Math.round(k.x / CONFIG.col)));
+        if (k.vy > 0 && k.y + k.r >= H - ground[gi]) { deposit(ground, gi, k.r * 1.6, CONFIG.groundMax); k.done = true; }
+      }
+      kicked = kicked.filter((k) => !k.done && k.x > -20 && k.x < W + 20);
       tilt += (tiltTarget - tilt) * CONFIG.tiltEase * dt;
       canvas.dataset.tilt = tilt.toFixed(2); // handy for debugging
       slump(ground);
@@ -227,6 +241,10 @@
         if (f.blur) continue;
         p.moveTo(f.x + f.r, f.y);
         p.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      }
+      for (const k of kicked) {
+        p.moveTo(k.x + k.r, k.y);
+        p.arc(k.x, k.y, k.r, 0, Math.PI * 2);
       }
       ctx.fill(p);
 
@@ -286,6 +304,67 @@
       if (document.hidden) cancelAnimationFrame(raf); else start();
     });
     start();
+
+    // ---- Tap: knock the snow off ----
+    // Snow near the tap pops up and tumbles off; a tap on the tree also gives the whole
+    // tree a little shake, so some of the snow everywhere on it hops off too.
+    function knock(x, y) {
+      const R = CONFIG.knockRadius, onTree = hitsTree(x, y);
+      let budget = 160;
+      const spawn = (sx, sy, power, angle = 0) => {
+        if (budget-- <= 0) return;
+        const away = Math.sign(sx - x) || (Math.random() < 0.5 ? -1 : 1);
+        // Pop up off the surface (its normal leans with the slope), then drift outwards
+        kicked.push({
+          x: sx, y: sy - 1, r: rand(CONFIG.radius) * 0.9,
+          vx: Math.sin(angle) * 1.2 * power + away * rand([0.2, 1.4]) * power,
+          vy: -rand([1.6, 4.2]) * power,
+        });
+      };
+      for (const l of ledges.values()) {
+        const step = l.width / (l.cols.length - 1);
+        let carry = 0;
+        l.cols.forEach((h, i) => {
+          if (h < 0.2) return;
+          const cx = l.left + i * step, cy = l.base[i] - h;
+          const d = Math.hypot(cx - x, cy - y);
+          const near = d < R ? 1 - (d / R) * (d / R) : 0;
+          const share = Math.min(1, near + (onTree ? CONFIG.knockShake : 0));
+          if (share <= 0) return;
+          const off = h * share;
+          l.cols[i] -= off;
+          // About one flake per flake-sized bit of snow
+          carry += (off * step) / 6;
+          const k1 = Math.min(i + 1, l.cols.length - 1), k0 = Math.max(0, i - 1);
+          const angle = Math.atan2(l.base[k1] - l.base[k0], (k1 - k0) * step);
+          while (carry >= 1) { carry--; spawn(cx + rand([-1, 1]) * step, cy, 0.6 + 0.6 * Math.max(near, onTree ? 0.4 : 0), angle); }
+        });
+      }
+      // Flakes that had only just landed go too
+      resting = resting.filter((s) => {
+        const d = Math.hypot(s.x - x, s.y - y);
+        if (d < R || (onTree && Math.random() < CONFIG.knockShake)) { spawn(s.x, s.y, d < R ? 1 : 0.6, s.angle); return false; }
+        return true;
+      });
+    }
+
+    // Is (x, y) on the tree? Under its outline, above the pedestal (or on the star)
+    function hitsTree(x, y) {
+      let pedestal = Infinity;
+      for (const [id, l] of ledges) if (id.startsWith("pedestal")) pedestal = Math.min(pedestal, ...l.base);
+      for (const [id, l] of ledges) {
+        if (x < l.left - 6 || x > l.left + l.width + 6) continue;
+        const top = lineY(l.src.pts, x);
+        if (id.startsWith("outline") && y > top - 10 && y < pedestal) return true;
+        if (id.startsWith("star") && Math.abs(y - top) < 40) return true;
+      }
+      return false;
+    }
+
+    addEventListener("pointerdown", (e) => {
+      if (e.target === tiltBtn || reduceMotion.matches) return;
+      knock(e.clientX - canvas.getBoundingClientRect().left, e.clientY - canvas.getBoundingClientRect().top);
+    });
 
     // ---- Tilt: gyroscope, with drag as a fallback ----
     const clamp = (v) => Math.max(-1, Math.min(1, v));
