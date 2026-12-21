@@ -464,6 +464,7 @@ for (const [ti, deg, y, baseSize, finish] of SHOW_ORNAMENTS ? ORNAMENTS : []) {
 // height, from its rim), start = angle where it begins (180-360° is the back), turns = wraps.
 // These keep every coil clear of the baubles, above the rim and below the tier above.
 const WIRE = { r: 0.022, gap: 0.006 };
+const wireEdges = [];   // where each wire passes round the tree's left and right edges (the snow leaves a gap there)
 // Old-style string lights on each wire: a little clip round the wire, and a teardrop bulb
 // hanging from it down the slope. Spots are picked at random (seeded, so every load matches).
 const LIGHTS = {
@@ -619,6 +620,10 @@ const WIRE_COILS = [
     const pts = soft.map((r, k) => new THREE.Vector3(r * Math.cos(as[k]), ys[k], r * Math.sin(as[k])));
     tree.add(solid(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 900, WIRE.r, 10, false), wireMat)));
     addLights(pts, tier);
+    for (let k = 0; k < n; k++) {                                     // crossing the silhouette (z = 0)
+      const p = pts[k], q = pts[k + 1];
+      if ((p.z > 0) !== (q.z > 0)) wireEdges.push(p.clone().lerp(q, p.z / (p.z - q.z)));
+    }
     for (const p of [pts[0], pts[n]]) {                               // rounded ends
       const cap = solid(new THREE.Mesh(capGeo, wireMat));
       cap.position.copy(p);
@@ -792,7 +797,20 @@ function publishSnowLedges(w, h) {
   top.forEach((y, b) => { if (y > -Infinity) starPts.push(toScreen(-So + (2 * So * b) / bins, star.position.y + y)); });
   pushSplit(starPts, "star", 0.6, 2.5);
 
-  window.snowLedges = ledges;
+  // Leave a gap in the snow where a wire passes over the edge
+  const cuts = wireEdges.map((p) => toScreen(p.x, p.y, p.z));
+  const [ox] = toScreen(0, 0), [rx] = toScreen(WIRE.r + 0.05, 0), gapPx = rx - ox;
+  const cutLedges = [];
+  for (const l of ledges) {
+    let piece = [], n = 0;
+    const flush = () => { if (piece.length > 1) cutLedges.push({ ...l, id: l.id + "c" + n++, pts: piece }); piece = []; };
+    for (const q of l.pts) {
+      if (cuts.some(([cx, cy]) => Math.hypot(q[0] - cx, q[1] - cy) < gapPx)) flush();
+      else piece.push(q);
+    }
+    flush();
+  }
+  window.snowLedges = cutLedges;
 }
 
 new ResizeObserver(render).observe(canvas);
