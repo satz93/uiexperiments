@@ -115,8 +115,37 @@
     // each is a line (left to right) that snow can rest on: the pedestal top, the
     // tree's outline. chance = share of flakes that hit it (the rest
     // fall past in front); max = deepest the snow gets there, in px.
+    // Page elements snow can settle on (marked data-snow-ledge): the top of their
+    // rounded box, as a ledge like the tree's. Rebuilt only when the box moves.
+    const domLedges = new Map();
+    function readDomLedges() {
+      const out = [];
+      const box = canvas.getBoundingClientRect();
+      document.querySelectorAll("[data-snow-ledge]").forEach((el, k) => {
+        const r = el.getBoundingClientRect();
+        if (r.width < 8 || r.height < 4) return;
+        const key = [r.left, r.top, r.width, r.height].map(Math.round).join(",");
+        let s = domLedges.get(el);
+        if (!s || s.key !== key) {
+          const rad = Math.min(r.height / 2, parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0);
+          const left = r.left - box.left, top = r.top - box.top, pts = [];
+          // Along the top, round over the corners until they get steep (about 55°)
+          const inset = rad * (1 - Math.sin(Math.PI * 0.31));
+          for (let i = 0; i <= 60; i++) {
+            const x = left + inset + ((r.width - 2 * inset) * i) / 60;
+            const dx = Math.max(0, rad - Math.min(x - left, left + r.width - x));
+            pts.push([x, top + rad - Math.sqrt(Math.max(0, rad * rad - dx * dx))]);
+          }
+          s = { id: "dom" + k, pts, chance: 1, max: 7, key };
+          domLedges.set(el, s);
+        }
+        out.push(s);
+      });
+      return out;
+    }
+
     function readLedges() {
-      for (const s of window.snowLedges || []) {
+      for (const s of [...(window.snowLedges || []), ...readDomLedges()]) {
         let l = ledges.get(s.id);
         const left = s.pts[0][0], width = s.pts[s.pts.length - 1][0] - left;
         const n = Math.max(2, Math.round(width / CONFIG.col));
@@ -330,8 +359,8 @@
     // ---- Tap: knock the snow off ----
     // Snow right at the tap pops up and tumbles off (knockShake > 0 would also shake a
     // little off everywhere else on the tree).
-    function knock(x, y) {
-      const R = CONFIG.knockRadius, onTree = hitsTree(x, y);
+    function knock(x, y, R = CONFIG.knockRadius) {
+      const onTree = hitsTree(x, y);
       let budget = 160;
       const spawn = (sx, sy, power, angle = 0) => {
         if (budget-- <= 0) return;
@@ -385,8 +414,17 @@
     }
 
     addEventListener("pointerdown", (e) => {
-      if (e.target.closest?.("button") || reduceMotion.matches) return;
-      knock(e.clientX - canvas.getBoundingClientRect().left, e.clientY - canvas.getBoundingClientRect().top);
+      if (reduceMotion.matches) return;
+      const box = canvas.getBoundingClientRect();
+      // Pressing something snow sits on (the music toggle) shakes all of its snow off
+      const ledgeEl = e.target.closest?.("[data-snow-ledge]");
+      if (ledgeEl) {
+        const r = ledgeEl.getBoundingClientRect();
+        knock(r.left + r.width / 2 - box.left, r.top - box.top, r.width / 2 + 12);
+        return;
+      }
+      if (e.target.closest?.("button")) return;
+      knock(e.clientX - box.left, e.clientY - box.top);
     });
 
     // ---- Tilt: gyroscope, with drag as a fallback ----

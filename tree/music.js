@@ -1,7 +1,7 @@
 // Background music: a soft music-box "Silent Night" (Gruber, 1818, public domain),
 // played live with Web Audio, no audio file. Browsers only allow sound after the
-// visitor interacts, so it starts on the first tap / click / key press; the speaker
-// button turns it off and on (and the choice is remembered).
+// visitor interacts, so it starts on the first tap / click / key press; the on/off
+// toggle under the tree switches it (and the choice is remembered).
 (() => {
   const BEAT = 0.62;          // seconds per beat (3/4 time)
   const VOLUME = 0.35;        // master volume, 0..1
@@ -138,7 +138,7 @@
     show();
   }
 
-  // ---- Speaker button ----
+  // ---- On/off toggle ----
   const btn = document.getElementById("music");
   const KEY = "tree-music";
   // (storage can be blocked, e.g. in a sandboxed frame: then just don't remember)
@@ -146,8 +146,7 @@
   const save = (v) => { try { localStorage.setItem(KEY, v); } catch (_) { /* not remembered */ } };
   let wanted = load() !== "off";
   function show() {
-    btn.setAttribute("aria-pressed", String(playing));
-    btn.setAttribute("aria-label", playing ? "Turn music off" : "Turn music on");
+    btn.setAttribute("aria-checked", String(playing));
     btn.classList.toggle("on", playing);
   }
   btn.addEventListener("click", () => {
@@ -158,7 +157,7 @@
 
   // Start with the first interaction anywhere (unless the visitor turned it off before)
   const first = (e) => {
-    if (e.target === btn) return;   // the button handles itself
+    if (btn.contains(e.target)) return;   // the toggle handles itself
     removeEventListener("pointerdown", first, true);
     removeEventListener("keydown", first, true);
     if (wanted) start();
