@@ -709,20 +709,39 @@ function publishSnowLedges(w, h) {
     ledges.push({ id: "pedestal" + i, pts: [toScreen(a, PUCK.h), toScreen(b, PUCK.h)], chance: 1, max: 8 });
   });
 
-  // Tree outline: the highest tier surface at each x
+  // Tree outline: the highest tier surface at each x. Above each wavy ridge the layer
+  // stands proud of the cone, so the outline steps out there and the snow follows it.
   const outlineY = (x) => {
     let y = -Infinity;
-    for (const t of TIERS) {
+    TIERS.forEach((t, i) => {
       const ax = Math.abs(x);
-      if (ax > t.R) continue;
-      const u = ax >= t.Rs ? 0 : 1 - Math.pow(ax / t.Rs, 1 / t.curve);
-      y = Math.max(y, t.yEdge + u * t.H);
-    }
+      if (ax > t.R + COLLAR.thick) return;
+      if (ax <= t.R) {
+        const u = ax >= t.Rs ? 0 : 1 - Math.pow(ax / t.Rs, 1 / t.curve);
+        y = Math.max(y, t.yEdge + u * t.H);
+      }
+      // The wavy layer at the side (silhouette) of the tree: radius slopeR + thick·k
+      // from the lip up to where it ends (the top tier's tapers to nothing at the cut)
+      const isTop = i === TIERS.length - 1;
+      const lip = t.lipY(x >= 0 ? 0 : Math.PI) + COLLAR.edge;
+      const yCap = isTop ? t.yEdge + t.H - TOPPER.depth : t.tuckTo;
+      const rAt = (yy) => slopeR(t, yy) + COLLAR.thick * (isTop ? (yCap - yy) / (yCap - lip) : 1);
+      if (ax > rAt(lip) || ax < rAt(yCap)) return;
+      let lo = lip, hi = yCap;                          // rAt falls as y rises: find rAt(y) = ax
+      for (let k = 0; k < 30; k++) { const mid = (lo + hi) / 2; if (rAt(mid) > ax) lo = mid; else hi = mid; }
+      y = Math.max(y, lo);
+    });
     return y;
   };
   const R0 = TIERS[0].R, xs = [];
   for (let k = 0; k <= 400; k++) xs.push(-R0 + (2 * R0 * k) / 400);
-  for (const t of TIERS) xs.push(-t.R - 1e-3, -t.R + 1e-3, t.R - 1e-3, t.R + 1e-3); // crisp steps
+  for (const t of TIERS) {
+    xs.push(-t.R - 1e-3, -t.R + 1e-3, t.R - 1e-3, t.R + 1e-3);  // crisp steps
+    for (const sx of [-1, 1]) {                                 // and at the wavy ridge
+      const rl = slopeR(t, t.lipY(sx > 0 ? 0 : Math.PI) + COLLAR.edge) + COLLAR.thick;
+      xs.push(sx * (rl - 1e-3), sx * (rl + 1e-3));
+    }
+  }
   xs.push(0);
   // (leaving out the top, where the gold cone stands)
   const outline = xs.filter((x) => Math.abs(x) <= R0 && Math.abs(x) > TOPPER.base).sort((a, b) => a - b)
