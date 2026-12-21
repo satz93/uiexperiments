@@ -579,7 +579,9 @@ const WIRE_COILS = [
       const glow = new THREE.PointLight(color, LIGHTS.glow, LIGHTS.reach, 2);   // its light on the tree
       // Put the light just off the surface straight behind the bulb (as seen from the camera),
       // so its glow is centred on the bulb even where the tree turns away near the edges
-      const c = anchor.clone().addScaledVector(down, SO.len + BU.len * 0.45), R = slopeR(t, c.y);
+      const c = anchor.clone().addScaledVector(down, SO.len + BU.len * 0.45);
+      // The tree's surface there: the cone, plus the wavy layer's thickness above the ridge
+      const R = slopeR(t, c.y) + (c.y > t.lipY(Math.atan2(c.z, c.x)) ? COLLAR.thick : 0);
       if (R > Math.abs(c.x)) {
         const s = new THREE.Vector3(c.x, c.y, Math.sqrt(R * R - c.x * c.x));
         const nS = new THREE.Vector3(s.x, 0, s.z).normalize().multiplyScalar(t.H / len).add(new THREE.Vector3(0, t.Rs / len, 0));
