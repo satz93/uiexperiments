@@ -385,7 +385,7 @@
     }
 
     addEventListener("pointerdown", (e) => {
-      if (e.target === tiltBtn || reduceMotion.matches) return;
+      if (e.target.closest?.("button") || reduceMotion.matches) return;
       knock(e.clientX - canvas.getBoundingClientRect().left, e.clientY - canvas.getBoundingClientRect().top);
     });
 
@@ -427,7 +427,7 @@
 
     // Fallback: drag sideways to tilt (desktop, or when sensors are blocked)
     let dragX = null;
-    addEventListener("pointerdown", (e) => { if (!sensorLive && e.target !== tiltBtn) dragX = e.clientX; });
+    addEventListener("pointerdown", (e) => { if (!sensorLive && !e.target.closest?.("button")) dragX = e.clientX; });
     addEventListener("pointermove", (e) => {
       if (dragX == null || sensorLive) return;
       tiltTarget = clamp((e.clientX - dragX) / (W * 0.35));
