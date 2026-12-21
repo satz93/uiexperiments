@@ -711,11 +711,13 @@ function publishSnowLedges(w, h) {
 
   // Tree outline: the highest tier surface at each x. Above each wavy ridge the layer
   // stands proud of the cone, so the outline steps out there and the snow follows it.
-  const outlineY = (x) => {
+  // Top of tier i alone at x (-Infinity where it isn't under x)
+  const tierTopY = (i, x) => {
+    const t = TIERS[i];
     let y = -Infinity;
-    TIERS.forEach((t, i) => {
+    {
       const ax = Math.abs(x);
-      if (ax > t.R + COLLAR.thick) return;
+      if (ax > t.R + COLLAR.thick) return y;
       if (ax <= t.R) {
         const u = ax >= t.Rs ? 0 : 1 - Math.pow(ax / t.Rs, 1 / t.curve);
         y = Math.max(y, t.yEdge + u * t.H);
@@ -726,13 +728,14 @@ function publishSnowLedges(w, h) {
       const lip = t.lipY(x >= 0 ? 0 : Math.PI) + COLLAR.edge;
       const yCap = isTop ? t.yEdge + t.H - TOPPER.depth : t.tuckTo;
       const rAt = (yy) => slopeR(t, yy) + COLLAR.thick * (isTop ? (yCap - yy) / (yCap - lip) : 1);
-      if (ax > rAt(lip) || ax < rAt(yCap)) return;
+      if (ax > rAt(lip) || ax < rAt(yCap)) return y;
       let lo = lip, hi = yCap;                          // rAt falls as y rises: find rAt(y) = ax
       for (let k = 0; k < 30; k++) { const mid = (lo + hi) / 2; if (rAt(mid) > ax) lo = mid; else hi = mid; }
       y = Math.max(y, lo);
-    });
+    }
     return y;
   };
+  const outlineY = (x) => Math.max(...TIERS.map((_, i) => tierTopY(i, x)));
   const R0 = TIERS[0].R, xs = [];
   for (let k = 0; k <= 400; k++) xs.push(-R0 + (2 * R0 * k) / 400);
   for (const t of TIERS) {
@@ -760,6 +763,21 @@ function publishSnowLedges(w, h) {
     pushPiece();
   };
   pushSplit(outline, "outline", 0.75, 10);
+  // The top of each lower tier's wavy layer, tucked under the rim of the tier above: that
+  // rim covers it from straight above, but flakes falling just in front of the rim
+  // (the deeper 0.75..0.9 share) still settle on it, so the snow runs right up the layer.
+  for (let i = 0; i < TIERS.length - 1; i++) {
+    const above = TIERS[i + 1];
+    for (const sx of [-1, 1]) {
+      const pts = [];
+      for (let k = 0; k <= 60; k++) {
+        const x = sx * (above.R + 0.02) * (k / 60), y = tierTopY(i, x);
+        if (y > -Infinity && y < above.rim - 0.03) pts.push(toScreen(x, y));
+      }
+      pts.sort((a, b) => a[0] - b[0]);
+      if (pts.length > 2) pushSplit(pts, "under" + i + (sx < 0 ? "L" : "R"), 0.9, 10);
+    }
+  }
 
   // Star: the top edge of its outline (the faces facing up between the points).
   // The pillow is turned to face the camera, so angle a sits at (r cos a, -r sin a).
