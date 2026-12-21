@@ -464,18 +464,21 @@ for (const [ti, deg, y, baseSize, finish] of SHOW_ORNAMENTS ? ORNAMENTS : []) {
 // height, from its rim), start = angle where it begins (180-360° is the back), turns = wraps.
 // These keep every coil clear of the baubles, above the rim and below the tier above.
 const WIRE = { r: 0.022, gap: 0.006 };
-const wireEdges = [];   // where each wire passes round the tree's left and right edges (the snow leaves a gap there)
+const wireEdges = [];
+const bulbs = [];       // { mat, glow, base, group }: animated by the blink loop   // where each wire passes round the tree's left and right edges (the snow leaves a gap there)
 // Old-style string lights on each wire: a little clip round the wire, and a teardrop bulb
 // hanging from it down the slope. Spots are picked at random (seeded, so every load matches).
 const LIGHTS = {
   perTier: 2, seed: 7,
   socket: { r: 0.032, len: 0.065, color: 0xf2a531 },
   bulb: { r: 0.05, len: 0.15 },
-  colors: { red: 0xff3020, green: 0x3fd23a, yellow: 0xffcf6a },
+  colors: { red: 0xff3020, green: 0x3fd23a, yellow: 0xffcf6a, amber: 0xff9a1f },
   // Bulb colours along each strand, left to right as seen from the front
-  order: [['red', 'yellow', 'green'], ['red', 'yellow'], ['green', 'red']],   // bottom, middle, top tier
+  order: [['red', 'amber', 'green'], ['red', 'yellow'], ['green', 'red']],    // bottom, middle, top tier
   glow: 0.36, reach: 0.9, lift: 0.14,      // light each bulb throws on the tree, centred behind it (kept dimmer than the bulb)
   extra: { tier: 0 },                       // one more bulb, between the two on the bottom tier
+  // Blinking: every other bulb is lit while its neighbours are dim, then they swap
+  blink: { period: 2.4, dim: 0.12, soft: 0.35 },   // seconds per cycle; brightness when dim; softness of the switch
 };
 // Each strand keeps to one side of its tier's wavy ridge, never crossing it: top tier
 // below the ridge, middle and bottom tiers above it. tilt (share of the tier's visible
@@ -567,6 +570,7 @@ const WIRE_COILS = [
       socket.quaternion.copy(turn);
       socket.position.copy(anchor).addScaledVector(down, SO.len * 0.5 - SO.r * 0.6);
       tree.add(socket);
+      mat = mat.clone();                                                   // its own, so it can blink on its own
       const bulb = new THREE.Mesh(bulbGeo, mat);                          // glass bulb below it
       bulb.castShadow = true;
       bulb.quaternion.copy(turn);
@@ -588,6 +592,7 @@ const WIRE_COILS = [
         glow.position.addScaledVector(nS, -LIGHTS.lift * 0.5 * (1 - front));   // and closer in, so it stays round
       } else glow.position.copy(c).addScaledVector(normal, 0.02);
       tree.add(glow);
+      bulbs.push({ mat, glow, base: glow.intensity, emissive: mat.emissiveIntensity, group: bulbs.length % 2 });
     };
     // The extra one: the free spot nearest halfway between the two
     if (tier === LIGHTS.extra.tier && picked.length === 2) {
@@ -692,6 +697,7 @@ function render() {
     aimCamera(halfH / Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV / 2)));
   }
   camera.updateProjectionMatrix();
+  renderer.shadowMap.needsUpdate = true;
   renderer.render(scene, camera);
   document.getElementById("loading")?.remove();
   publishSnowLedges(w, h);
@@ -814,4 +820,32 @@ function publishSnowLedges(w, h) {
 }
 
 new ResizeObserver(render).observe(canvas);
+
+// ---- Blinking lights ----
+// The scene is still except for the bulbs, so the key light's shadow map is drawn once
+// (and again on resize) and each frame only re-renders with new bulb brightness.
+{
+  const { period, dim, soft } = LIGHTS.blink;
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const setBulbs = (time) => {
+    const wave = Math.cos((time / period) * Math.PI * 2);
+    for (const b of bulbs) {
+      const on = THREE.MathUtils.smoothstep(b.group ? -wave : wave, -soft, soft);   // 0..1
+      const k = still.matches ? 1 : dim + (1 - dim) * on;
+      b.mat.emissiveIntensity = b.emissive * k;
+      b.glow.intensity = b.base * k;
+    }
+  };
+  let last = 0;
+  const frame = (now) => {
+    requestAnimationFrame(frame);
+    if (now - last < 1000 / 30 || still.matches) return;   // 30 fps is plenty for a slow blink
+    last = now;
+    setBulbs(now / 1000);
+    renderer.shadowMap.autoUpdate = false;                 // shadows don't change: keep the last ones
+    renderer.render(scene, camera);
+  };
+  still.addEventListener?.("change", () => { setBulbs(0); render(); });
+  requestAnimationFrame(frame);
+}
 render();
