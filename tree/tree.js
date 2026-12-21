@@ -477,8 +477,8 @@ const LIGHTS = {
   order: [['red', 'amber', 'green'], ['red', 'yellow'], ['green', 'red']],    // bottom, middle, top tier
   glow: 0.36, reach: 0.9, lift: 0.14,      // light each bulb throws on the tree, centred behind it (kept dimmer than the bulb)
   extra: { tier: 0 },                       // one more bulb, between the two on the bottom tier
-  // Blinking: every other bulb is lit while its neighbours are dim, then they swap
-  blink: { period: 2.4, dim: 0.12, soft: 0.35 },   // seconds per cycle; brightness when dim; softness of the switch
+  // Blinking (off: the lights stay on): every other bulb is lit while its neighbours are dim, then they swap
+  blink: { enabled: false, period: 2.4, dim: 0.12, soft: 0.35 },   // seconds per cycle; brightness when dim; softness of the switch
 };
 // Each strand keeps to one side of its tier's wavy ridge, never crossing it: top tier
 // below the ridge, middle and bottom tiers above it. tilt (share of the tier's visible
@@ -825,7 +825,7 @@ new ResizeObserver(render).observe(canvas);
 // The scene is still except for the bulbs, so the key light's shadow map is drawn once
 // (and again on resize) and each frame only re-renders with new bulb brightness.
 {
-  const { period, dim, soft } = LIGHTS.blink;
+  const { enabled, period, dim, soft } = LIGHTS.blink;
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const setBulbs = (time) => {
     const wave = Math.cos((time / period) * Math.PI * 2);
@@ -846,6 +846,6 @@ new ResizeObserver(render).observe(canvas);
     renderer.render(scene, camera);
   };
   still.addEventListener?.("change", () => { setBulbs(0); render(); });
-  requestAnimationFrame(frame);
+  if (enabled) requestAnimationFrame(frame);   // otherwise the bulbs simply stay lit
 }
 render();
