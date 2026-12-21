@@ -17,8 +17,8 @@
       blurShare: 0.1,         // share of flakes drawn soft and out of focus, close to the viewer
       blurOpacity: 0.5,       // their opacity
       blurSpread: 2.2,        // how far their soft edge reaches, in flake radii
-      knockRadius: 90,        // a tap knocks the snow off within this many px
-      knockShake: 0.3,        // a tap on the tree also shakes off this share of the snow everywhere on it
+      knockRadius: 28,        // a tap knocks the snow off within this many px of the finger
+      knockShake: 0,          // share of the snow elsewhere on the tree a tap also shakes off (0 = only at the finger)
       gravity: 0.16,          // px per frame², for knocked-off snow
     };
 
@@ -328,8 +328,8 @@
     start();
 
     // ---- Tap: knock the snow off ----
-    // Snow near the tap pops up and tumbles off; a tap on the tree also gives the whole
-    // tree a little shake, so some of the snow everywhere on it hops off too.
+    // Snow right at the tap pops up and tumbles off (knockShake > 0 would also shake a
+    // little off everywhere else on the tree).
     function knock(x, y) {
       const R = CONFIG.knockRadius, onTree = hitsTree(x, y);
       let budget = 160;
@@ -350,7 +350,7 @@
           if (h < 0.2) return;
           const cx = l.left + i * step, cy = l.base[i] - h;
           const d = Math.hypot(cx - x, cy - y);
-          const near = d < R ? 1 - (d / R) * (d / R) : 0;
+          const near = d < R ? 1 - Math.pow(d / R, 3) : 0;
           const share = Math.min(1, near + (onTree ? CONFIG.knockShake : 0));
           if (share <= 0) return;
           const off = h * share;
