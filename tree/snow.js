@@ -31,11 +31,10 @@
     const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
     let W = 0, H = 0, flakes = [], ground = [];
-    // Flakes that just landed on the tree or pedestal: drawn where they stopped for a few
-    // seconds, then fade into the snow layer (which already holds them)
-    let resting = [];
-    const REST_FRAMES = 360, REST_FADE = 120, REST_MAX = 400;
-    const SQUASH_FRAMES = 14, FLAT_W = 1.7, FLAT_H = 0.4; // a landed flake spreads into a flat smear
+    // Flakes that just landed: each sinks into the snow under it over a moment, shrinking
+    // and spreading as the layer rises to take it in (instead of popping into the pile)
+    let merging = [];
+    const MERGE_FRAMES = 28, MERGE_MAX = 500;
     // Snow knocked off by a tap: hops up, then falls to the ground
     let kicked = [];
     let tilt = 0, tiltTarget = 0;   // -1 (left) .. 1 (right)
@@ -55,7 +54,8 @@
     }
 
     function resize() {
-      resting = [];   // their spots move when the tree is re-laid out
+      for (const m of merging) give(m, 1);   // their spots move when the tree is re-laid out
+      merging = [];
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const rect = canvas.getBoundingClientRect();
       W = Math.round(rect.width);
@@ -150,33 +150,55 @@
         if (f.depth > l.chance || f.x < l.left || f.x > l.left + l.width) continue;
         // Compare against the surface under the flake both before and after this step:
         // on a steep slope a flake drifting sideways would otherwise skip past the line
-        const at = (x) => {
-          const pos = Math.min(l.cols.length - 1, Math.max(0, ((x - l.left) / l.width) * (l.cols.length - 1)));
-          const k = Math.min(l.cols.length - 2, Math.floor(pos)), i = Math.round(pos);
-          const step = l.width / (l.cols.length - 1);
-          return { i, top: l.base[k] + (l.base[k + 1] - l.base[k]) * (pos - k) - l.cols[i],
-                   angle: Math.atan2(l.base[k + 1] - l.base[k], step) };
-        };
-        const before = at(prevX), now = at(f.x), i = now.i;
+        const before = surfaceAt(l, prevX), now = surfaceAt(l, f.x);
         if (prevY + f.r <= before.top && f.y + f.r >= now.top) {
-          resting.push({ x: f.x, y: now.top, r: f.r, angle: now.angle, age: 0 });
-          if (resting.length > REST_MAX) resting.shift();
-          deposit(l.cols, i, f.r * 1.6, l.max);
+          land(l, now.i, f);
           return true;
         }
       }
       // Ground
-      const gi = Math.min(ground.length - 1, Math.max(0, Math.round(f.x / CONFIG.col)));
-      if (f.y + f.r >= H - ground[gi]) {
-        deposit(ground, gi, f.r * 1.6, CONFIG.groundMax);
+      const g = surfaceAt(null, f.x);
+      if (f.y + f.r >= g.top) {
+        land(null, g.i, f);
         return true;
       }
       return false;
     }
 
+    // Top of the snow at x on a ledge (or the ground, l = null): column, height, slope angle
+    function surfaceAt(l, x) {
+      if (!l) {
+        const i = Math.min(ground.length - 1, Math.max(0, Math.round(x / CONFIG.col)));
+        return { i, top: H - ground[i], angle: 0 };
+      }
+      const pos = Math.min(l.cols.length - 1, Math.max(0, ((x - l.left) / l.width) * (l.cols.length - 1)));
+      const k = Math.min(l.cols.length - 2, Math.floor(pos)), i = Math.round(pos);
+      const step = l.width / (l.cols.length - 1);
+      return { i, top: l.base[k] + (l.base[k + 1] - l.base[k]) * (pos - k) - l.cols[i],
+               angle: Math.atan2(l.base[k + 1] - l.base[k], step) };
+    }
+
+    function land(l, i, f) {
+      merging.push({ l, i, x: f.x, r: f.r, amount: f.r * 1.6, given: 0, t: 0 });
+      if (merging.length > MERGE_MAX) give(merging.shift(), 1);
+    }
+
+    // Hand a merging flake's snow to the layer under it, up to share p (0..1) of it in all
+    function give(m, p) {
+      const add = m.amount * (p - m.given);
+      if (add <= 0) return;
+      m.given = p;
+      if (m.l) deposit(m.l.cols, m.i, add, m.l.max);
+      else deposit(ground, m.i, add, CONFIG.groundMax);
+    }
+
     function update(dt) {
-      for (const s of resting) s.age += dt;
-      resting = resting.filter((s) => s.age < REST_FRAMES);
+      for (const m of merging) {
+        m.t += dt;
+        const u = Math.min(1, m.t / MERGE_FRAMES);
+        give(m, u * (2 - u));                 // most of it early, easing off at the end
+      }
+      merging = merging.filter((m) => m.t < MERGE_FRAMES);
       for (let k = 0; k < flakes.length; k++) {
         const f = flakes[k];
         const prevX = f.x, prevY = f.y;
@@ -248,17 +270,17 @@
       }
       ctx.fill(p);
 
-      // Flakes resting where they landed, fading out at the end
-      for (const s of resting) {
-        ctx.globalAlpha = Math.min(1, (REST_FRAMES - s.age) / REST_FADE);
-        // Squash from round to a flat smear lying along the surface
-        const t = Math.min(1, s.age / SQUASH_FRAMES), e = 1 - (1 - t) * (1 - t);
-        const rx = s.r * (1 + (FLAT_W - 1) * e), ry = s.r * (1 + (FLAT_H - 1) * e);
+      // Flakes sinking into the snow: sitting on the layer's (rising) top, they shrink and
+      // spread along the surface until they're part of it
+      for (const m of merging) {
+        const { top, angle } = surfaceAt(m.l, m.x);
+        const e = 1 - Math.min(1, m.t / MERGE_FRAMES);         // 1 just landed .. 0 gone
+        const ry = m.r * e, rx = m.r * Math.sqrt(e) * (1 + 0.5 * (1 - e));
+        if (ry < 0.05) continue;
         ctx.beginPath();
-        ctx.ellipse(s.x + Math.sin(s.angle) * ry, s.y - Math.cos(s.angle) * ry, rx, ry, s.angle, 0, Math.PI * 2);
+        ctx.ellipse(m.x + Math.sin(angle) * ry, top - Math.cos(angle) * ry, rx, ry, angle, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.globalAlpha = 1;
 
       drawPile(ground, 0, W, H);
       for (const l of ledges.values()) drawPile(l.cols, l.left, l.width, l.base.map((y) => y + 0.5));
@@ -340,10 +362,11 @@
           while (carry >= 1) { carry--; spawn(cx + rand([-1, 1]) * step, cy, 0.6 + 0.6 * Math.max(near, onTree ? 0.4 : 0), angle); }
         });
       }
-      // Flakes that had only just landed go too
-      resting = resting.filter((s) => {
-        const d = Math.hypot(s.x - x, s.y - y);
-        if (d < R || (onTree && Math.random() < CONFIG.knockShake)) { spawn(s.x, s.y, d < R ? 1 : 0.6, s.angle); return false; }
+      // Flakes still sinking in go too (whatever of them the layer hasn't taken yet)
+      merging = merging.filter((m) => {
+        if (!m.l) return true;
+        const { top, angle } = surfaceAt(m.l, m.x), d = Math.hypot(m.x - x, top - y);
+        if (d < R || (onTree && Math.random() < CONFIG.knockShake)) { spawn(m.x, top, d < R ? 1 : 0.6, angle); return false; }
         return true;
       });
     }
