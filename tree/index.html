@@ -40,19 +40,18 @@
       -webkit-tap-highlight-color: transparent; touch-action: manipulation;
     }
     #music:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-    /* The white knob slides under whichever icon is active */
+    /* A see-through white knob slides under whichever icon is active */
     #music::before {
       content: ""; position: absolute; top: 3px; left: 3px;
       width: calc(50% - 3px); height: calc(100% - 6px); border-radius: 999px;
-      background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+      background: rgba(255, 255, 255, 0.22); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
       transition: transform 0.28s cubic-bezier(0.3, 0.7, 0.2, 1);
     }
     #music.on::before { transform: translateX(100%); }
     #music svg { position: relative; justify-self: center; transition: color 0.2s, opacity 0.2s; }
-    #music .off-icon { color: #7a0d15; }
-    #music .on-icon { opacity: 0.75; }
-    #music.on .off-icon { color: #fff; opacity: 0.75; }
-    #music.on .on-icon { color: #7a0d15; opacity: 1; }
+    #music svg { color: #fff; }
+    #music .on-icon, #music.on .off-icon { opacity: 0.55; }   /* the inactive icon is dimmer */
+    #music .off-icon, #music.on .on-icon { opacity: 1; }
     #loading { position: fixed; inset: 0; display: grid; place-items: center; font-size: 15px; opacity: 0.8; }
   </style>
 </head>
